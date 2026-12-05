@@ -75,7 +75,6 @@ function buildCatalogFromRepo() {
 }
 
 module.exports = {
-  REPO_DATA_DIR,
   buildCatalogFromRepo,
   deriveTopicOrder,
   isTopicBank,

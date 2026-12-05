@@ -86,11 +86,24 @@ export async function listHomeworkUploads(wechatOpenId: string, courseId: string
  *
  * 顺序不能反——反过来的话，记录没了、文件却还在云存储里，学员在界面上看不到了，
  * 管理员在控制台却还要手工清理。
+ *
+ * 归属校验不依赖云数据库 ACL 单独兜底：`_id` 一旦泄露（日志、分享链接、调试面板），
+ * 只靠「仅创建者可读写」就挡不住同集合下的越权删除。调用方必须传当前登录用户的
+ * openid，与记录上的 wechatOpenId 比对。
  */
-export async function deleteHomeworkUpload(record: HomeworkUploadRecord): Promise<void> {
+export async function deleteHomeworkUpload(
+  record: HomeworkUploadRecord,
+  wechatOpenId: string
+): Promise<void> {
   if (!canUseCloudStorage()) throw new Error("当前未开启作业上传，请联系管理员");
   if (!record._id) throw new Error("这条记录缺少文档 id，无法删除");
 
+  const owner = String(record.wechatOpenId || "");
+  const actor = String(wechatOpenId || "");
+  if (!actor || !owner || actor !== owner) throw new Error("无权删除他人的作业记录");
+
+  // 小程序端数据库 SDK 只支持按 doc id 删（批量删要云函数），所以归属校验只能放在
+  // 上面这道代码层比对里；ACL 是第二道防线，不是唯一一道。
   if (record.fileID) await deleteCloudFiles([record.fileID]);
   await getCollection().doc(record._id).remove();
 }

@@ -152,14 +152,18 @@ function normalizeRules(input) {
     throw new Error("文件名规则可能存在灾难性回溯（如 (a+)+ 这类嵌套量词），请简化后重试");
   }
 
-  const maxSizeMb = Number(source.maxSizeMb === undefined ? DEFAULT_RULES.maxSizeMb : source.maxSizeMb);
-  if (!Number.isFinite(maxSizeMb) || maxSizeMb <= 0 || maxSizeMb > MAX_SIZE_LIMIT_MB) {
+  // 先取整再校验：曾有一版先判 >0、再 Math.round，导致 0.4MB 通过校验却存成 0MB，
+  // 上传规则静默失效（任何文件都超限且无提示）。取整落在 1..200 才是合法值。
+  const rawMaxSizeMb = Number(source.maxSizeMb === undefined ? DEFAULT_RULES.maxSizeMb : source.maxSizeMb);
+  const maxSizeMb = Math.round(rawMaxSizeMb);
+  // 原始值也必须落界，否则 200.1 会被取整成 200 悄悄放行（旧版是拒绝的）。
+  if (!Number.isFinite(rawMaxSizeMb) || rawMaxSizeMb < 0.5 || rawMaxSizeMb > MAX_SIZE_LIMIT_MB) {
     throw new Error(`单个文件大小上限需在 1 到 ${MAX_SIZE_LIMIT_MB} MB 之间`);
   }
 
   return {
     allowedExtensions: Array.from(new Set(extensions)),
-    maxSizeMb: Math.round(maxSizeMb),
+    maxSizeMb,
     filenamePattern: pattern,
     filenameHint: String(source.filenameHint === undefined ? "" : source.filenameHint).trim()
   };
@@ -410,7 +414,6 @@ function removeStoredFile(storedName) {
 module.exports = {
   DEFAULT_RULES,
   MAX_FILENAME_CHARS,
-  MAX_SIZE_LIMIT_MB,
   RULES_PATH,
   UPLOADS_DIR,
   checkFile,

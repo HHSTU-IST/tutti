@@ -29,7 +29,7 @@ const fs = require("fs");
  *   加工后的值也会被缓存，热路径就完全跳过 IO + parse + transform。transform 抛错时走 fallbackOnError。
  * @param {() => any} [opts.fallbackOnError] transform 或 JSON.parse 抛错时用它产生兜底值（也会被缓存，
  *   避免同一份坏文件每次读都重试 transform）。默认抛。
- * @returns {{ read: () => any, prime: (value: any, stat?: any) => void, invalidate: () => void }}
+ * @returns {{ read: () => any, invalidate: () => void }}
  */
 function createMtimeJsonCache(pathGetter, opts = {}) {
   const fallback = "fallbackWhenMissing" in opts ? opts.fallbackWhenMissing : null;
@@ -63,20 +63,11 @@ function createMtimeJsonCache(pathGetter, opts = {}) {
     return value;
   }
 
-  // 已知本进程刚写过同一份内容时，可以显式把 value 塞回槽里，省一次下轮 read 的 parse。
-  function prime(value, stat) {
-    if (!stat) {
-      slot = null;
-      return;
-    }
-    slot = { key: `${stat.mtimeMs}|${stat.size}`, value };
-  }
-
   function invalidate() {
     slot = null;
   }
 
-  return { read, prime, invalidate };
+  return { read, invalidate };
 }
 
 module.exports = { createMtimeJsonCache };

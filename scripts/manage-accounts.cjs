@@ -186,7 +186,11 @@ function main() {
     user.hash = auth.hashPassword(password, user.salt);
     user.updatedAt = new Date().toISOString();
     save(accounts.users);
+    // 改密码必须让旧会话立刻失效：applyLiveEntitlements 只重算课程/角色，不校验凭据版本，
+    // 不在这里吊销的话，泄露的 token 在 TTL（12h）内改完密码仍能用。
+    const revoked = auth.revokeSessionsForUsernames([user.username]);
     console.log(generated ? `已更新 ${username} 的密码：${password}（只显示这一次，请立即记录）` : `已更新 ${username} 的密码。`);
+    if (revoked) console.log(`  已吊销该账号的 ${revoked} 个旧会话。`);
     return;
   }
 
@@ -198,7 +202,10 @@ function main() {
       return;
     }
     save(accounts.users.filter(user => user.username !== username));
+    // 删号后 applyLiveEntitlements 取不到用户会原样返回旧会话快照，必须在这里主动吊销。
+    const revoked = auth.revokeSessionsForUsernames([username]);
     console.log(`已删除 ${username}。`);
+    if (revoked) console.log(`  已吊销该账号的 ${revoked} 个旧会话。`);
     return;
   }
 

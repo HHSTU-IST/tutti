@@ -29,10 +29,6 @@ export function shuffle<T>(list: T[]): T[] {
   return result;
 }
 
-export function pickRandom<T>(list: T[]): T {
-  return list[Math.floor(Math.random() * list.length)];
-}
-
 export function pickRandomMany<T>(list: T[], count: number): T[] {
   if (count <= 0) return [];
   // 与 web/lib/engine.cjs::pickRandomMany 严格同步：部分 Fisher-Yates，只交换前 k 位。
@@ -115,6 +111,15 @@ export function normalizeQuestion(
 
   const choiceQuestion = question as ChoiceQuestion;
   const answerIndex = choiceQuestion.answer;
+  const optionCount = choiceQuestion.options.length;
+  // 题库结构测试会在源头拦住这两种脏数据，这里再留一道运行时告警：
+  // 静默把越界答案兜成 A 会让学员被教错题，得让人看见。
+  if (!Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex >= optionCount) {
+    console.warn(`[题库异常] 单选答案索引越界：answer=${answerIndex}，选项数=${optionCount}，题干=${choiceQuestion.question}`);
+  }
+  if (optionCount > LETTERS.length) {
+    console.warn(`[题库异常] 单选选项超过 ${LETTERS.length} 个：${optionCount} 个，题干=${choiceQuestion.question}`);
+  }
   const shuffledOptions = shuffle(choiceQuestion.options.map((text, originalIndex) => ({
     text,
     originalIndex
@@ -139,20 +144,6 @@ export function normalizeQuestion(
       buttonClass: "option-btn"
     }))
   };
-}
-
-export function makeRandomQuestion(
-  bank: QuizBank,
-  topicKeys: string[],
-  type: QuestionType,
-  resolveTopicName: (topicKey: string) => string
-): QuizQuestion | null {
-  const questions = getAllQuestions(bank, topicKeys, type);
-  if (!questions.length) return null;
-
-  const source = pickRandom(questions);
-  const topicName = resolveTopicName(source.topic || "");
-  return normalizeQuestion(source, type, topicName, source.topic || "");
 }
 
 export function getQuestionText(question: QuizQuestion, type: QuestionType): string {

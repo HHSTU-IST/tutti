@@ -19,10 +19,6 @@ function shuffle(list) {
   return result;
 }
 
-function pickRandom(list) {
-  return list[Math.floor(Math.random() * list.length)];
-}
-
 function pickRandomMany(list, count) {
   if (count <= 0) return [];
   // 部分 Fisher-Yates：只做前 k 次交换，第 i 步从 i..n-1 里等概率挑一个换到位置 i。
@@ -76,6 +72,15 @@ function normalizeQuestion(question, type, topicName, fallbackTopic = "") {
   }
 
   const answerIndex = question.answer;
+  // 与 services/quiz-engine.ts 同步的运行时告警：题库测试在源头拦脏数据，
+  // 运行时再留一道，避免越界答案被静默兜成 A 而无人察觉。
+  const optionCount = question.options.length;
+  if (!Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex >= optionCount) {
+    console.warn(`[题库异常] 单选答案索引越界：answer=${answerIndex}，选项数=${optionCount}，题干=${question.question}`);
+  }
+  if (optionCount > LETTERS.length) {
+    console.warn(`[题库异常] 单选选项超过 ${LETTERS.length} 个：${optionCount} 个，题干=${question.question}`);
+  }
   const shuffledOptions = shuffle(question.options.map((text, originalIndex) => ({ text, originalIndex })));
   const correctIndex = Math.max(0, shuffledOptions.findIndex(option => option.originalIndex === answerIndex));
   const correctAnswer = LETTERS[correctIndex] || "A";
@@ -104,10 +109,9 @@ function getQuestionText(question, type) {
   return question.question;
 }
 
+// 只导出 banks.cjs 实际用到的三个函数；shuffle 仅供 normalizeQuestion 单选分支内部使用。
 module.exports = {
   getQuestionText,
   normalizeQuestion,
-  pickRandom,
-  pickRandomMany,
-  shuffle
+  pickRandomMany
 };

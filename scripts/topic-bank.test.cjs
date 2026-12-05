@@ -145,6 +145,9 @@ test("题库题目结构合法：题干、选项、答案、解析齐全", () =>
           if (type === "single") {
             assert.ok(Array.isArray(question.options), `${label} options 不是数组`);
             assert.ok(question.options.length >= 2, `${label} 选项少于 2 个`);
+            // 引擎的 LETTERS 只到 F，超过 6 个选项会被静默标成 A，
+            // 在数据源头拦住比运行时兜底更安全。
+            assert.ok(question.options.length <= 6, `${label} 选项超过 6 个（引擎只能用 A-F 标号）`);
             assert.equal(
               new Set(question.options).size,
               question.options.length,

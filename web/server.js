@@ -300,9 +300,13 @@ function handleCheck(session, body) {
   const quiz = auth.getSessionQuiz(session.token);
   if (!quiz) return { status: 400, payload: { error: "当前没有进行中的练习" } };
 
+  // 序号必须是落在题目范围内的整数：Number() 会把 "1e0"/"1.5"/"" 解析成可用的数，
+  // 空串甚至会命中 items[0]。显式校验避免语义歧义与越界探测。
   const index = Number(body.index);
+  if (!Number.isInteger(index) || index < 0 || index >= quiz.items.length) {
+    return { status: 400, payload: { error: "题目序号无效" } };
+  }
   const item = quiz.items[index];
-  if (!item) return { status: 400, payload: { error: "题目序号无效" } };
 
   const result = banks.gradeAnswer(item, body.value);
 

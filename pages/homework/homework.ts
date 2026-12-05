@@ -229,7 +229,7 @@ Page<HomeworkData, HomeworkPageInstance>({
 
     wx.showLoading({ title: "删除中", mask: true });
     try {
-      await deleteHomeworkUpload(record);
+      await deleteHomeworkUpload(record, this.wechatOpenId);
       wx.hideLoading();
       wx.showToast({ title: "已删除", icon: "success" });
       await this.reloadUploads();

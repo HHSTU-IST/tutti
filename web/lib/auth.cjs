@@ -37,6 +37,11 @@ const TOKEN_PATTERN = /^[a-f0-9]{32,128}$/;
 const PURGE_INTERVAL_MS = 10 * 60 * 1000;
 
 const memorySessions = new Map();
+// 会话文件的 (mtimeMs,size)→session 多槽缓存。文件存储模式下 getSession 每请求都要读盘，
+// 稳态下这里把 readFileSync + JSON.parse 降到一次 statSync；文件被本进程或别的实例改动时
+// mtime/size 变化自动失效，写/删路径再做一次显式失效兜底。
+// 与 accountsCache 的单槽不同，会话是多文件，必须按 token 分槽。
+const sessionFileCache = new Map();
 // 进行中的练习只存内存：正确答案不下发、也不落盘（落盘会把答案写进磁盘，扩大泄露面），
 // 重启后重开即可。代价是它不跨进程/实例共享——多实例部署必须让组卷与判题落到同一实例
 // （会话粘滞），否则中途会报「当前没有进行中的练习」。见 server.deploymentWarnings()。
@@ -217,14 +222,31 @@ function toRecord(session) {
 function readSessionFile(token) {
   const file = sessionFilePath(token);
 
+  let stat;
+  try {
+    stat = fs.statSync(file);
+  } catch (error) {
+    sessionFileCache.delete(token);
+    if (error.code !== "ENOENT") console.warn(`会话文件读取失败，按未登录处理：${error.message}`);
+    return null;
+  }
+
+  const key = `${stat.mtimeMs}|${stat.size}`;
+  const cached = sessionFileCache.get(token);
+  if (cached && cached.key === key) return cached.session;
+
   try {
     const record = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!record || Number(record.expiresAt) <= Date.now()) {
       fs.rmSync(file, { force: true });
+      sessionFileCache.delete(token);
       return null;
     }
-    return toSession(token, record);
+    const session = toSession(token, record);
+    sessionFileCache.set(token, { key, session });
+    return session;
   } catch (error) {
+    sessionFileCache.delete(token);
     if (error.code !== "ENOENT") console.warn(`会话文件读取失败，按未登录处理：${error.message}`);
     return null;
   }
@@ -240,6 +262,7 @@ function writeSessionFile(session) {
     const tmpPath = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmpPath, `${JSON.stringify(toRecord(session))}\n`, "utf8");
     fs.renameSync(tmpPath, file);
+    sessionFileCache.delete(session.token);
   } catch (error) {
     if (!fileStoreDisabled) {
       fileStoreDisabled = true;
@@ -251,6 +274,7 @@ function writeSessionFile(session) {
 function removeSessionFile(token) {
   if (!useFileStore() || !isValidToken(token)) return;
 
+  sessionFileCache.delete(token);
   try {
     fs.rmSync(sessionFilePath(token), { force: true });
   } catch (error) {
@@ -278,6 +302,7 @@ function purgeExpiredSessionFiles(now) {
     } catch (error) {
       // 坏文件一并清掉。
     }
+    sessionFileCache.delete(name.slice(0, -5));
     fs.rmSync(file, { force: true });
   });
 }
@@ -403,7 +428,15 @@ function parseCookies(header) {
     .forEach(part => {
       const index = part.indexOf("=");
       if (index === -1) return;
-      cookies[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+      // 畸形百分号编码（如 Cookie: sid=%ZZ）会让 decodeURIComponent 抛 URIError，
+      // 经 currentSession 冒泡到 handleApi 后整站接口 400，用户不清 Cookie 就进不去。
+      // 解码失败就原样保留，交给后续 token 格式校验当作未登录处理。
+      const raw = part.slice(index + 1).trim();
+      try {
+        cookies[part.slice(0, index).trim()] = decodeURIComponent(raw);
+      } catch (error) {
+        cookies[part.slice(0, index).trim()] = raw;
+      }
     });
   return cookies;
 }
