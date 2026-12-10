@@ -1,0 +1,27 @@
+{
+    "machine-learning": {
+        "yearRaw": 2025,
+        "termRaw": 2,
+        "versionRaw": "A",
+        "courseCode": "ml",
+        "courseName": "机器学习概论",
+        "paperCode": "010822405",
+        "targetMajor": "2024级普本计算机科学与技术"
+    },
+    "computer-vision": {
+        "yearRaw": 2027,
+        "termRaw": 1,
+        "versionRaw": "A",
+        "courseCode": "cv",
+        "courseName": "图像处理与识别",
+        "paperCode": "010822409",
+        "targetMajor": "2024级普本智能科学与技术",
+        "layout": {
+            "singleCount": 10,
+            "judgeCount": 10,
+            "fillCount": 10,
+            "calcCount": 4,
+            "calcScore": 10
+        }
+    }
+}

@@ -1,0 +1,233 @@
+{
+  "document": {
+    "pageSize": {
+      "width": null,
+      "height": null
+    },
+    "margins": {
+      "top": null,
+      "right": null,
+      "bottom": null,
+      "left": null,
+      "header": null,
+      "footer": null,
+      "gutter": null
+    },
+    "docGrid": {
+      "type": null,
+      "linePitch": null,
+      "charSpace": null
+    }
+  },
+  "styles": {
+    "firstTitle": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      },
+      "alignment": null
+    },
+    "secondTitle": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "parts": {
+        "bookMarkHalfPoints": null,
+        "courseHalfPoints": null,
+        "paperHalfPoints": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      },
+      "alignment": null
+    },
+    "paperCode": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      },
+      "alignment": null,
+      "indent": {
+        "left": null,
+        "firstLine": null,
+        "hanging": null,
+        "firstLineChars": null
+      }
+    },
+    "targetMajor": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      },
+      "alignment": null,
+      "indent": {
+        "left": null,
+        "firstLine": null,
+        "hanging": null,
+        "firstLineChars": null
+      }
+    },
+    "sectionTitle": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      },
+      "alignment": null,
+      "indent": {
+        "left": null,
+        "firstLine": null,
+        "hanging": null,
+        "firstLineChars": null
+      }
+    },
+    "sectionNote": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      }
+    },
+    "noticeTitle": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      },
+      "alignment": null,
+      "indent": {
+        "left": null,
+        "firstLine": null,
+        "hanging": null,
+        "firstLineChars": null
+      }
+    },
+    "noticeBody": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      },
+      "alignment": null,
+      "indent": {
+        "left": null,
+        "firstLine": null,
+        "firstLineChars": null,
+        "hanging": null
+      }
+    },
+    "body": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      },
+      "alignment": null,
+      "indent": {
+        "left": null,
+        "firstLine": null,
+        "hanging": null,
+        "firstLineChars": null
+      }
+    },
+    "table": {
+      "alignment": null,
+      "borderStyle": null
+    },
+    "footer": {
+      "font": {
+        "eastAsia": null,
+        "latin": null,
+        "sizeHalfPoints": null,
+        "bold": null
+      },
+      "spacing": {
+        "before": null,
+        "after": null,
+        "line": null,
+        "lineRule": null
+      }
+    }
+  },
+  "optionLayout": {
+    "columns": null,
+    "firstColumnShare": null,
+    "cellMarginTwips": null,
+    "fontSizeHalfPoints": null,
+    "minFontSizeHalfPoints": null,
+    "indentTwips": null,
+    "allowWrap": null,
+    "lineTwips": null
+  },
+  "rules": {
+    "titleLevel": null,
+    "sectionLevel": null,
+    "questionNumbering": null,
+    "sectionBeforeBlankLine": null,
+    "questionGap": null,
+    "questionIndent": null,
+    "tableCentered": null
+  },
+  "trim": {
+    "marker": null
+  }
+}

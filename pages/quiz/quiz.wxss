@@ -1,0 +1,506 @@
+.quiz-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  padding-bottom: 44rpx;
+  overflow-x: hidden;
+}
+
+/* 顶部卡片固定上下两段：课程信息在上占满整行，两个按钮另起一行、按内容宽居中。
+   （用 column 而不是给按钮行加 flex-basis: 100%：后者会和上面那块 flex: 1 1 0 抢同一行，
+   在窄屏上把标题挤没。） */
+.summary {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20rpx;
+  padding: 28rpx;
+}
+
+.summary-head {
+  min-width: 0;
+}
+
+.course-title {
+  margin-bottom: 8rpx;
+  font-size: 34rpx;
+  font-weight: 800;
+}
+
+.summary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24rpx;
+  width: 100%;
+}
+
+/* 小程序原生 button 是「块级按钮」：默认 100% 宽、18px 字号、2.5555 行高、5px 圆角。
+   app.wxss 的全局规则只覆盖了 display / margin / border，**宽度收不回来**——
+   给 button 写 width: auto / flex: 0 0 auto 都压不住它那 100%。
+   所以「定宽」这件事交给外层 view：.summary-action 按内容定宽，按钮再 width: 100% 填满它，
+   这样不论原生那 100% 是否生效，看到的都是内容宽。 */
+.summary-action {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+/* 字号 / 行高 / 圆角同样要显式写，否则会拿到原生那套 18px + 2.5555 行高的"胖"按钮。 */
+.switch-btn,
+.reset-btn {
+  width: 100%;
+  padding: 16rpx 48rpx;
+  font-size: 28rpx;
+  line-height: 1.5;
+  border-radius: 8px;
+}
+
+.switch-btn {
+  background: #eef4ff;
+  color: #1f6feb;
+  font-weight: 700;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12rpx;
+}
+
+.stat {
+  padding: 18rpx 8rpx;
+  text-align: center;
+}
+
+.stat-value {
+  color: #172033;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.stat-value.ok {
+  color: #07803f;
+}
+
+.stat-value.bad {
+  color: #b42318;
+}
+
+.stat-label {
+  margin-top: 4rpx;
+  color: #667085;
+  font-size: 22rpx;
+}
+
+.topic-btn,
+.mode-btn,
+.error-btn {
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1rpx solid #d7e0ea;
+  color: #334155;
+  padding: 8rpx;
+  white-space: normal;
+}
+
+.topic-btn.active {
+  background: #173d7a;
+  color: #ffffff;
+  border-color: #173d7a;
+}
+
+/* 真题练习只是先把位置占住，功能没接：虚线灰边，点了给一句 toast，别让人以为按坏了。 */
+.mode-btn.pending {
+  background: #fbfcfe;
+  border-style: dashed;
+  border-color: #c7d2e0;
+  color: #98a2b3;
+}
+
+.topic-span-full {
+  grid-column: 1 / -1;
+}
+
+.topic-grid,
+.mode-grid,
+.option-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rpx 16rpx;
+}
+
+/* 专题按钮只在「专题单选 / 专题判断」时出现，所以自己带一层卡片与标题，别看起来像凭空冒出来。 */
+.topic-picker {
+  padding: 24rpx;
+}
+
+.option-list {
+  margin-top: 26rpx;
+}
+
+.fill-box {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  margin-top: 26rpx;
+}
+
+.fill-input {
+  background: #f8fafc;
+  border: 1rpx solid #d7e0ea;
+  border-radius: 8px;
+  color: #172033;
+  font-size: 28rpx;
+  line-height: 1.5;
+  padding: 18rpx 16rpx;
+  width: 100%;
+}
+
+.fill-submit {
+  width: 100%;
+}
+
+.error-btn {
+  padding-left: 20rpx;
+  padding-right: 20rpx;
+}
+
+.export-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12rpx;
+}
+
+.exam-progress {
+  color: #1f6feb;
+  font-size: 24rpx;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* 题量选择：作用于「专题 / 随机」练习，四个按钮等宽排一行。 */
+.count-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.count-title {
+  color: #101828;
+  font-size: 28rpx;
+  font-weight: 800;
+}
+
+.count-hint {
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+.count-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12rpx;
+}
+
+.count-btn {
+  background: #f8fafc;
+  border: 1rpx solid #d7e0ea;
+  border-radius: 8px;
+  color: #334155;
+  font-size: 26rpx;
+  font-weight: 700;
+  line-height: 1.5;
+  padding: 12rpx 8rpx;
+}
+
+.count-btn.active {
+  background: #173d7a;
+  border-color: #173d7a;
+  color: #ffffff;
+}
+
+/* 练习结束的成绩汇总：整块替代题目卡片，所以给足留白。 */
+.result-summary {
+  padding: 28rpx 24rpx;
+}
+
+.summary-score {
+  margin: 14rpx 0 10rpx;
+  color: #101828;
+  font-size: 34rpx;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.summary-note {
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+
+.result-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16rpx;
+  margin-top: 24rpx;
+}
+
+.result-btn {
+  width: 100%;
+  border-radius: 8px;
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.5;
+  padding: 16rpx 12rpx;
+}
+
+.progress {
+  padding: 24rpx;
+}
+
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  gap: 12rpx;
+}
+
+.progress-track {
+  height: 16rpx;
+  overflow: hidden;
+  border-radius: 999rpx;
+  background: #e7edf5;
+}
+
+.progress-bar {
+  height: 100%;
+  border-radius: 999rpx;
+  background: #12b76a;
+  transition: width 0.2s ease;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  padding: 20rpx;
+  align-items: stretch;
+}
+
+.action-selected {
+  background: #173d7a;
+  color: #ffffff;
+  border-color: #173d7a;
+}
+
+.question,
+.error-book,
+.empty-state {
+  padding: 24rpx;
+}
+
+.question-meta,
+.panel-title {
+  word-break: break-word;
+}
+
+.question-meta {
+  margin-bottom: 16rpx;
+  color: #1f6feb;
+  font-size: 24rpx;
+  font-weight: 800;
+}
+
+.question-text {
+  color: #101828;
+  font-size: 30rpx;
+  line-height: 1.7;
+}
+
+.option-btn {
+  align-items: flex-start;
+  background: #f8fafc;
+  border: 1rpx solid #d7e0ea;
+  border-radius: 8px;
+  color: #172033;
+  gap: 18rpx;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12rpx 14rpx;
+  text-align: left;
+}
+
+.option-btn.selected {
+  border-color: #173d7a;
+  background: #173d7a;
+  color: #ffffff;
+}
+
+.option-btn.correct {
+  border-color: #12b76a;
+  background: #ecfdf3;
+}
+
+.option-btn.wrong {
+  border-color: #f04438;
+  background: #fff1f0;
+}
+
+.option-mark {
+  display: flex;
+  height: 46rpx;
+  width: 46rpx;
+  align-items: center;
+  background: #ffffff;
+  border-radius: 50%;
+  color: #1f4f8f;
+  flex-shrink: 0;
+  font-weight: 800;
+  justify-content: center;
+}
+
+.option-text {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  font-size: 28rpx;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.analysis {
+  margin-top: 26rpx;
+  padding: 22rpx;
+  border-radius: 8px;
+  font-size: 27rpx;
+  line-height: 1.6;
+}
+
+.analysis.right {
+  background: #ecfdf3;
+  color: #05603a;
+}
+
+.analysis.wrong {
+  background: #fff1f0;
+  color: #912018;
+}
+
+.analysis-title {
+  margin-bottom: 10rpx;
+  font-weight: 800;
+}
+
+.next-btn {
+  margin-top: 24rpx;
+  width: 100%;
+}
+
+.panel-title {
+  margin-bottom: 16rpx;
+  color: #101828;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.empty {
+  padding: 20rpx 0;
+  text-align: center;
+}
+
+.error-item {
+  padding: 18rpx 0;
+  border-top: 1rpx solid #e7edf5;
+  font-size: 27rpx;
+  line-height: 1.6;
+}
+
+.answer-line {
+  margin-top: 10rpx;
+  color: #b42318;
+  font-weight: 700;
+}
+
+.explain-line {
+  margin-top: 8rpx;
+  color: #475467;
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+
+/* 单条移除：原生 button 是块级 100% 宽，压不住，所以外层 view 定宽、按钮填满它。 */
+.error-remove-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14rpx;
+}
+
+.error-remove-wrap {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.error-remove {
+  width: 100%;
+  border-radius: 8px;
+  font-size: 24rpx;
+  line-height: 1.4;
+  padding: 8rpx 32rpx;
+}
+
+@media screen and (max-width: 360px) {
+
+  .topic-grid,
+  .mode-grid,
+  .option-list {
+    grid-template-columns: 1fr;
+  }
+
+  .count-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.not-ready {
+  margin-top: 32rpx;
+}
+
+.home-btn {
+  margin-top: 28rpx;
+  width: 100%;
+}
+
+@media screen and (max-width: 420px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .summary {
+    padding: 24rpx 18rpx;
+  }
+
+  .question,
+  .error-book,
+  .empty-state,
+  .actions,
+  .progress,
+  .topic-picker,
+  .result-summary {
+    padding-left: 18rpx;
+    padding-right: 18rpx;
+  }
+
+  .course-title {
+    font-size: 30rpx;
+  }
+
+  .question-text {
+    font-size: 28rpx;
+  }
+
+  .option-btn {
+    gap: 18rpx;
+    padding: 10rpx 12rpx;
+  }
+}
