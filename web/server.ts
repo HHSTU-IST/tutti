@@ -39,6 +39,34 @@ const MIME_TYPES = {
   ".ico": "image/x-icon",
 };
 
+const SECURITY_HEADERS = {
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "form-action 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+  ].join("; "),
+  // X-Frame-Options 是给不实现 frame-ancestors 的老浏览器的兜底，与 CSP 并存不冲突。
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "same-origin",
+  // 网页版用不到这些设备能力，直接对三方上下文关掉。
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+};
+
+function applySecurityHeaders(res) {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    // 已显式 setHeader 过的不覆盖，留出按路由收紧/放宽的余地。
+    if (!res.hasHeader(name)) res.setHeader(name, value);
+  }
+}
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -66,7 +94,7 @@ function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
         req.socket.removeListener("timeout", onIdleTimeout);
         try {
           req.socket.setTimeout(0);
-        } catch {}
+        } catch { }
       }
       raw = "";
       if (ok) resolve(value);
@@ -220,15 +248,20 @@ function handleLogout(req, res) {
   return res.end(JSON.stringify({ ok: true }));
 }
 
-function handleHealth() {
+// 存活信号免登录（平台健康检查、body-timeout 自检都靠它）；部署画像字段要登录才给。
+// 之前未登录就能拿到 dataDirBoots / firstBootAt / courses：等于把「什么时候首次部署、
+// 重启过几次、库里开了几门课」白送给任何扫端口的人，也白送给每请求一次的磁盘读取。
+function handleHealth(session) {
+  const base = { status: "ok", uptimeSec: Math.round(process.uptime()) };
+  if (!session) return base;
+
   const state = readState() || {};
 
   return {
-    status: "ok",
+    ...base,
     // 重新发布后 boots 若从 1 重新计数、firstBootAt 变了，说明数据目录被平台重建过。
     dataDirBoots: Number(state.boots) || 0,
     dataDirFirstBootAt: state.firstBootAt || "",
-    uptimeSec: Math.round(process.uptime()),
     courses: banks.catalog.length,
   };
 }
@@ -403,9 +436,12 @@ async function handleApi(req, res, pathname, body) {
     return handleLogout(req, res);
   }
 
-  // 给平台做健康检查用；不暴露路径与版本，只报告「这个数据目录被保留了吗」。
+  // 给平台做健康检查用；不暴露路径与版本。未登录只回存活信号，登录后才回「数据目录保住了吗」。
   if (pathname === "/api/health") {
-    return sendJson(res, 200, handleHealth());
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return sendJson(res, 405, { error: "健康检查只支持 GET" });
+    }
+    return sendJson(res, 200, handleHealth(currentSession(req)));
   }
 
   const session = requireSession(req, res);
@@ -502,6 +538,11 @@ function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer((req, res) => {
+  // 放在最顶端：本文件有 7 处 writeHead（含 403/404/413 与登录/登出直接写头），
+  // 逐个补既容易漏也挡不住以后新增的路由。setHeader 的值会并进后续 writeHead，
+  // 同名头以 writeHead 里显式写的为准，因此需要按路由覆写的地方仍可覆写。
+  applySecurityHeaders(res);
+
   // Host 头是攻击者可控字符串，绝不能再当 URL base：`Host: a b` 这类值能让 new URL 抛
   // ERR_INVALID_URL，之前挂在 http.createServer 回调最顶端无 try/catch，一个裸 socket 就能打死进程。
   // 路由只关心 pathname，base 用一个固定哑值即可；再兜一层 try/catch 挡 req.url 本身的病态输入。
@@ -607,25 +648,56 @@ function logDeploymentDiagnostics() {
   }
 }
 
+// listen 失败不 throw，而是往 server 上发 'error' 事件（EADDRINUSE / EACCES / EADDRNOTAVAIL）。
+// 修复前这里既没注册 'error' 监听、调用点也没有 .catch()：端口被占用时 Node 把这个事件当
+// 未捕获异常抛出，进程裸栈退出——运维只看到一屏栈帧，不知道是端口问题、也不知道该退让还是重试。
+// （PORT=99999 这类非法值走的是另一条路：listen() 同步抛 RangeError，在 executor 里变成
+// rejected promise，同样因为没人 catch 而以 unhandled rejection 退出。）
+function describeListenError(error, port, host) {
+  const hints = {
+    EADDRINUSE: `端口 ${port} 已被占用：换一个 PORT，或先停掉占用它的进程`,
+    EACCES: `没有权限监听 ${host}:${port}：1024 以下端口需要管理员/root 权限`,
+    EADDRNOTAVAIL: `本机没有地址 ${host}：HOST 要用已存在的网卡地址，或直接用 0.0.0.0`,
+    ERR_SOCKET_BAD_PORT: `端口 ${process.env.PORT} 不是 0–65535 的整数（0 表示让系统随机分配）`,
+  };
+  const hint = hints[error.code];
+  return hint ? `${error.message}（${hint}）` : error.message;
+}
+
 function startServer(options: any = {}) {
-  return new Promise<any>((resolve) => {
+  const port = options.port ?? PORT;
+  const host = options.host ?? HOST;
+
+  return new Promise<any>((resolve, reject) => {
+    const onError = (error) => reject(error);
+    // 用 once + 绑定成功后摘掉：本文件的 server 是模块级单例，测试会在同一进程里
+    // start/stop 多次，常驻监听器会越积越多，还会把错误 reject 到已经 settle 的旧 promise 上。
+    server.once("error", onError);
     // 用 ?? 而非 ||：显式传 0 要表示"让系统分配临时端口"，不能被当成 falsy 落回默认 3000，
     // 否则并发测试只能"先探一个空闲端口、关掉、再抢占"，端口会在关与抢之间被别人占用（EADDRINUSE）。
-    const listener = server.listen(options.port ?? PORT, options.host ?? HOST, () =>
-      resolve(listener),
-    );
+    const listener = server.listen(port, host, () => {
+      server.removeListener("error", onError);
+      resolve(listener);
+    });
   });
 }
 
 if (require.main === module) {
-  startServer().then((listener) => {
-    console.log(`刷题助手网页版已启动: http://localhost:${listener.address().port}`);
-    console.log(
-      `课程: ${banks.catalog.map((course) => `${course.id}(${course.questionTotal})`).join("  ")}`,
-    );
-    console.log("");
-    logDeploymentDiagnostics();
-  });
+  startServer()
+    .then((listener) => {
+      console.log(`刷题助手网页版已启动: http://localhost:${listener.address().port}`);
+      console.log(
+        `课程: ${banks.catalog.map((course) => `${course.id}(${course.questionTotal})`).join("  ")}`,
+      );
+      console.log("");
+      logDeploymentDiagnostics();
+    })
+    .catch((error) => {
+      console.error(`启动失败: ${describeListenError(error, PORT, HOST)}`);
+      // 不用 exitCode 靠自然退出：监听失败时事件循环里可能还挂着别的东西（如未关闭的旧 socket），
+      // 显式退出才能保证脚本/容器编排层一定拿到非 0。
+      process.exit(1);
+    });
 }
 
 module.exports = { startServer, deploymentWarnings };

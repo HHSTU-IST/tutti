@@ -35,6 +35,8 @@
 
 `npm run typecheck` 用两份配置检查全部 68 个 `.ts` 文件：`tsconfig.json` 严格检查小程序侧，`tsconfig.node.json` 检查 Node 侧（放宽 `noImplicitAny`/`strictNullChecks`，因为源码从 JS 迁移而来；`types/node-extensions.d.ts` 集中声明 `Error.status` 等动态字段）。改完 `.ts` 源码必须重跑 `npm run build` 并提交 `.js` 产物——CI 会用 `git diff --exit-code` 校验两者一致。CI 还会安装 pandoc，让 docx 产物测试真正执行；本地没装 pandoc 时该测试会跳过。
 
+`scripts/`、`web/`、`cloudfunctions/` 三个目录各自还有一个只有几行的 `tsconfig.json`，内容是 `extends` 根部的 `tsconfig.node.json`。**它们不是冗余，删掉编辑器就会红**：Node 侧源码写的是 CommonJS（`require` + `module.exports`，文件里没有 `import`/`export` 语法），TypeScript 判定「是不是模块」只看有没有 ESM 语法，所以这类文件在没有 `"moduleDetection": "force"` 的工程里会被当成**全局脚本**，几十个文件的顶层 `const` / `function` 互相「重复声明」。`tsconfig.node.json` 正是为此才带 `moduleDetection: force`，但那是个非标准文件名——编辑器的 TS 服务只沿目录向上找名叫 `tsconfig.json` 的文件，且只认它 `include` 覆盖到的路径。于是命令行全绿、编辑器里 `scripts/exam-courses.ts` 等 44 个文件报 334 条错。这三个影子配置的作用就一个：让编辑器把 Node 侧文件归到与命令行同一份配置。`data/topic-*.ts` 同理但**没有**加影子配置——`data/access.ts` 是被根部严格工程刻意包含的，加 `data/tsconfig.json` 会改变它在编辑器里归属哪份配置。
+
 ## 目录结构
 
 ```text
