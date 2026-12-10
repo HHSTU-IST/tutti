@@ -46,7 +46,7 @@ async function exportFixture(dir) {
     footer: await zip.file("word/footer1.xml").async("string"),
     styles: await zip.file("word/styles.xml").async("string"),
     rels: await zip.file("word/_rels/document.xml.rels").async("string"),
-    contentTypes: await zip.file("[Content_Types].xml").async("string")
+    contentTypes: await zip.file("[Content_Types].xml").async("string"),
   };
 }
 

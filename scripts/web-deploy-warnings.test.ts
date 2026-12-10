@@ -8,16 +8,19 @@ const path = require("path");
 const { deploymentWarnings } = require("../web/server.ts");
 
 function codes(warnings) {
-  return warnings.map(item => item.code);
+  return warnings.map((item) => item.code);
 }
 
 test("deploymentWarnings 始终是 {code, message} 结构且信息非空", () => {
   const list = deploymentWarnings({ store: "file" });
   assert.ok(list.length >= 1);
-  list.forEach(item => {
+  list.forEach((item) => {
     assert.equal(typeof item.code, "string");
     assert.ok(item.code.length > 0, "每条提示都要有 code");
-    assert.ok(typeof item.message === "string" && item.message.length > 0, "每条提示都要有可读的 message");
+    assert.ok(
+      typeof item.message === "string" && item.message.length > 0,
+      "每条提示都要有可读的 message",
+    );
   });
 });
 

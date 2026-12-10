@@ -14,15 +14,28 @@ function withMocks(testFn, options: any = {}) {
     const spawns = [];
     const logs = [];
     const mkdirs = [];
-    const orig = { write: fs.writeFileSync, spawn: childProcess.spawnSync, log: console.log, mkdir: fs.mkdirSync, exists: fs.existsSync, lstat: fs.lstatSync };
+    const orig = {
+      write: fs.writeFileSync,
+      spawn: childProcess.spawnSync,
+      log: console.log,
+      mkdir: fs.mkdirSync,
+      exists: fs.existsSync,
+      lstat: fs.lstatSync,
+    };
     const docxScript = path.join(__dirname, "generate-exam-docx.ts");
 
     fs.writeFileSync = (filePath, content) => writes.push({ filePath, content });
     // 桩掉建目录：测试用 /tmp 假路径，真跑 mkdirSync 会在本机乱建目录。
-    fs.mkdirSync = (dirPath, options) => { mkdirs.push({ dirPath, options }); return undefined; };
+    fs.mkdirSync = (dirPath, options) => {
+      mkdirs.push({ dirPath, options });
+      return undefined;
+    };
     // 只把 outputs/ 目录下的存在性判断一律当作「不存在」，让 resolveOutputPaths 在既有用例里
     // 稳定选到干净原名（不受本机磁盘上是否留有历史试卷影响）；其余 existsSync 走真实现。
-    fs.existsSync = (p) => (typeof p === "string" && p.split(path.sep).join("/").includes("/outputs/") ? false : orig.exists(p));
+    fs.existsSync = (p) =>
+      typeof p === "string" && p.split(path.sep).join("/").includes("/outputs/")
+        ? false
+        : orig.exists(p);
     // N14 后 resolveOutputPaths 走 lstatSync + isPathVacant：outputs 路径要模拟 ENOENT 才算「空位」，
     // 真跑的话本机上历史 ml-*/*.md 会让候选序号一路递增，测试里断的就是 baseName 原名——所以必须桩。
     fs.lstatSync = (p) => {
@@ -67,33 +80,51 @@ function findDocxSpawn(spawns) {
 
 // 自建 TS 加载器已删除，组卷链路直接 require .ts 真源；这些约束由 loaders.test.ts 覆盖。
 
-test("generate-exam-ml exports testable paper generation helpers", withMocks(({ examModule }) => {
-  for (const fn of ["loadExamSpec", "makePaper", "buildManifestEntry", "buildVersionArtifacts", "publishGeneratedArtifacts"]) {
-    assert.equal(typeof examModule[fn], "function");
-  }
+test(
+  "generate-exam-ml exports testable paper generation helpers",
+  withMocks(({ examModule }) => {
+    for (const fn of [
+      "loadExamSpec",
+      "makePaper",
+      "buildManifestEntry",
+      "buildVersionArtifacts",
+      "publishGeneratedArtifacts",
+    ]) {
+      assert.equal(typeof examModule[fn], "function");
+    }
 
-  const spec = examModule.loadExamSpec("ml-2026-1-A.md");
-  const { paper, answer, counts } = examModule.makePaper(spec);
-  const manifestEntry = examModule.buildManifestEntry({
-    spec, version: "A", outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md", paper, answer, counts,
-  });
+    const spec = examModule.loadExamSpec("ml-2026-1-A.md");
+    const { paper, answer, counts } = examModule.makePaper(spec);
+    const manifestEntry = examModule.buildManifestEntry({
+      spec,
+      version: "A",
+      outPaper: "/tmp/ml-2025-2-A.md",
+      outAnswer: "/tmp/ml-2025-2-Ak.md",
+      paper,
+      answer,
+      counts,
+    });
 
-  assert.match(paper, /机器学习概论/);
-  assert.doesNotMatch(paper, /\{\{[a-zA-Z]+\}\}/);
-  assert.match(answer, /参考答案/);
-  assert.equal(manifestEntry.version, "A");
-  assert.equal(manifestEntry.courseCode, "ml");
-  assert.equal(manifestEntry.outPaper, "/tmp/ml-2025-2-A.md");
-  assert.deepEqual(manifestEntry.counts, counts);
+    assert.match(paper, /机器学习概论/);
+    assert.doesNotMatch(paper, /\{\{[a-zA-Z]+\}\}/);
+    assert.match(answer, /参考答案/);
+    assert.equal(manifestEntry.version, "A");
+    assert.equal(manifestEntry.courseCode, "ml");
+    assert.equal(manifestEntry.outPaper, "/tmp/ml-2025-2-A.md");
+    assert.deepEqual(manifestEntry.counts, counts);
 
-  assert.equal(examModule.publishGeneratedArtifacts({ manifestEntry, paper, answer }), manifestEntry);
+    assert.equal(
+      examModule.publishGeneratedArtifacts({ manifestEntry, paper, answer }),
+      manifestEntry,
+    );
 
-  const versionArtifacts = examModule.buildVersionArtifacts({ spec, version: "A" });
-  assert.equal(versionArtifacts.manifestEntry.version, "A");
-  assert.equal(versionArtifacts.manifestEntry.courseCode, "ml");
-  assert.match(versionArtifacts.paper, /机器学习概论/);
-  assert.match(versionArtifacts.answer, /参考答案/);
-}));
+    const versionArtifacts = examModule.buildVersionArtifacts({ spec, version: "A" });
+    assert.equal(versionArtifacts.manifestEntry.version, "A");
+    assert.equal(versionArtifacts.manifestEntry.courseCode, "ml");
+    assert.match(versionArtifacts.paper, /机器学习概论/);
+    assert.match(versionArtifacts.answer, /参考答案/);
+  }),
+);
 
 test("fillTemplate keeps replacement-pattern characters and rejects missing values", () => {
   delete require.cache[require.resolve(scriptPath)];
@@ -111,153 +142,205 @@ test("fillTemplate keeps replacement-pattern characters and rejects missing valu
   delete require.cache[require.resolve(scriptPath)];
 });
 
-test("publishGeneratedArtifacts writes files, logs paths, and triggers docx export", withMocks(({ examModule, writes, spawns, logs }) => {
-  const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
-  const result = examModule.publishGeneratedArtifacts({ manifestEntry, paper: "paper body", answer: "answer body" });
+test(
+  "publishGeneratedArtifacts writes files, logs paths, and triggers docx export",
+  withMocks(({ examModule, writes, spawns, logs }) => {
+    const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
+    const result = examModule.publishGeneratedArtifacts({
+      manifestEntry,
+      paper: "paper body",
+      answer: "answer body",
+    });
 
-  assert.equal(result, manifestEntry);
+    assert.equal(result, manifestEntry);
 
-  // 每个产物只写一次：排版在内存中完成后落盘，不存在「先写原文再写格式化结果」的重复写。
-  assert.deepEqual(writes, [
-    { filePath: "/tmp/ml-2025-2-A.md", content: "paper body" },
-    { filePath: "/tmp/ml-2025-2-Ak.md", content: "answer body" },
-  ]);
-  const writtenPaths = writes.map((w) => w.filePath);
-  assert.equal(new Set(writtenPaths).size, writtenPaths.length, "同一个文件不应被写入多次");
+    // 每个产物只写一次：排版在内存中完成后落盘，不存在「先写原文再写格式化结果」的重复写。
+    assert.deepEqual(writes, [
+      { filePath: "/tmp/ml-2025-2-A.md", content: "paper body" },
+      { filePath: "/tmp/ml-2025-2-Ak.md", content: "answer body" },
+    ]);
+    const writtenPaths = writes.map((w) => w.filePath);
+    assert.equal(new Set(writtenPaths).size, writtenPaths.length, "同一个文件不应被写入多次");
 
-  assert.deepEqual(logs, ["/tmp/ml-2025-2-A.md", "/tmp/ml-2025-2-Ak.md"]);
+    assert.deepEqual(logs, ["/tmp/ml-2025-2-A.md", "/tmp/ml-2025-2-Ak.md"]);
 
-  // 2 次 rumdl（正文 + 答案）+ 1 次 node（docx 导出）
-  assert.equal(spawns.length, 3);
-  const rumdlSpawns = spawns.filter((s) => s.command === "rumdl");
-  assert.equal(rumdlSpawns.length, 2);
-  assert.deepEqual(rumdlSpawns.map((s) => s.args), [["format", "-"], ["format", "-"]]);
-  assert.deepEqual(rumdlSpawns.map((s) => s.input), ["paper body", "answer body"]);
+    // 2 次 rumdl（正文 + 答案）+ 1 次 node（docx 导出）
+    assert.equal(spawns.length, 3);
+    const rumdlSpawns = spawns.filter((s) => s.command === "rumdl");
+    assert.equal(rumdlSpawns.length, 2);
+    assert.deepEqual(
+      rumdlSpawns.map((s) => s.args),
+      [
+        ["format", "-"],
+        ["format", "-"],
+      ],
+    );
+    assert.deepEqual(
+      rumdlSpawns.map((s) => s.input),
+      ["paper body", "answer body"],
+    );
 
-  const docxSpawn = findDocxSpawn(spawns);
-  assert.ok(docxSpawn, "应触发 docx 导出");
-  assert.equal(docxSpawn.command, process.execPath, "docx 导出要用当前 Node 解释器");
-  assert.deepEqual(docxSpawn.args.slice(-2), [
-    path.join(__dirname, "generate-exam-docx.ts"),
-    "/tmp/ml-2025-2-A.md",
-  ]);
-}));
+    const docxSpawn = findDocxSpawn(spawns);
+    assert.ok(docxSpawn, "应触发 docx 导出");
+    assert.equal(docxSpawn.command, process.execPath, "docx 导出要用当前 Node 解释器");
+    assert.deepEqual(docxSpawn.args.slice(-2), [
+      path.join(__dirname, "generate-exam-docx.ts"),
+      "/tmp/ml-2025-2-A.md",
+    ]);
+  }),
+);
 
-test("docx 导出始终用 Node 脚本，且不受 PYTHON/.venv 环境变量影响", withMocks(({ examModule, spawns }) => {
-  const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
-  const originalPython = process.env.PYTHON;
+test(
+  "docx 导出始终用 Node 脚本，且不受 PYTHON/.venv 环境变量影响",
+  withMocks(({ examModule, spawns }) => {
+    const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
+    const originalPython = process.env.PYTHON;
 
-  try {
-    process.env.PYTHON = "/opt/custom/python-3.14";
-    examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" });
-    const docx = findDocxSpawn(spawns);
-    assert.equal(docx.command, process.execPath, "PYTHON 环境变量不再影响 docx 导出");
-    assert.equal(docx.args[0], path.join(__dirname, "generate-exam-docx.ts"));
-    assert.equal(docx.args[1], "/tmp/ml-2025-2-A.md");
+    try {
+      process.env.PYTHON = "/opt/custom/python-3.14";
+      examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" });
+      const docx = findDocxSpawn(spawns);
+      assert.equal(docx.command, process.execPath, "PYTHON 环境变量不再影响 docx 导出");
+      assert.equal(docx.args[0], path.join(__dirname, "generate-exam-docx.ts"));
+      assert.equal(docx.args[1], "/tmp/ml-2025-2-A.md");
 
-    spawns.length = 0;
-    delete process.env.PYTHON;
-    examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" });
-    assert.equal(findDocxSpawn(spawns).command, process.execPath, "没有 PYTHON 时同样用 Node");
-  } finally {
-    if (originalPython === undefined) delete process.env.PYTHON;
-    else process.env.PYTHON = originalPython;
-  }
-}));
+      spawns.length = 0;
+      delete process.env.PYTHON;
+      examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" });
+      assert.equal(findDocxSpawn(spawns).command, process.execPath, "没有 PYTHON 时同样用 Node");
+    } finally {
+      if (originalPython === undefined) delete process.env.PYTHON;
+      else process.env.PYTHON = originalPython;
+    }
+  }),
+);
 
-test("docx 导出失败要把脚本的报错原样端出来", withMocks(({ examModule }) => {
-  const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
+test(
+  "docx 导出失败要把脚本的报错原样端出来",
+  withMocks(
+    ({ examModule }) => {
+      const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
 
-  assert.throws(
-    () => examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" }),
-    (error) => {
-      assert.match(error.message, /DOCX转换失败/);
-      assert.match(error.message, /找不到 pandoc/, "pandoc 缺失的可操作提示不能被吞掉");
-      return true;
+      assert.throws(
+        () => examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" }),
+        (error) => {
+          assert.match(error.message, /DOCX转换失败/);
+          assert.match(error.message, /找不到 pandoc/, "pandoc 缺失的可操作提示不能被吞掉");
+          return true;
+        },
+      );
     },
-  );
-}, {
-  docxResult: () => ({ status: 1, stdout: "", stderr: "找不到 pandoc，请先安装并加入 PATH。" }),
-}));
-
-test("docx 导出解释器起不来时报错要指名启动失败，不能只说 unknown error", withMocks(({ examModule }) => {
-  const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
-
-  assert.throws(
-    () => examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" }),
-    (error) => {
-      assert.doesNotMatch(error.message, /unknown error/, "启动失败必须报出原因");
-      assert.match(error.message, /ENOENT/, "要带出 spawnSync 的错误码");
-      return true;
+    {
+      docxResult: () => ({ status: 1, stdout: "", stderr: "找不到 pandoc，请先安装并加入 PATH。" }),
     },
-  );
-}, {
-  // 解释器路径不存在时 spawnSync 的形态：status null、两路输出皆空，线索只在 result.error。
-  docxResult: ({ command }) => ({ status: null, stdout: "", stderr: "", error: Object.assign(new Error("spawnSync ENOENT"), { code: "ENOENT", path: command }) }),
-}));
+  ),
+);
 
-test("runCli returns a manifest for both generated paper versions", withMocks(({ examModule, writes, spawns, logs }) => {
-  const manifest = examModule.runCli("ml-2026-1-A.md");
+test(
+  "docx 导出解释器起不来时报错要指名启动失败，不能只说 unknown error",
+  withMocks(
+    ({ examModule }) => {
+      const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
 
-  assert.equal(Array.isArray(manifest), true);
-  assert.equal(manifest.length, 2);
-  assert.deepEqual(manifest.map((m) => m.version), ["A", "B"]);
-  assert.deepEqual(
-    manifest.map((m) => path.basename(m.outPaper)),
-    ["ml-2025-2-A.md", "ml-2025-2-B.md"],
-  );
-  assert.deepEqual(
-    manifest.map((m) => path.basename(m.outAnswer)),
-    ["ml-2025-2-Ak.md", "ml-2025-2-Bk.md"],
-  );
+      assert.throws(
+        () => examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" }),
+        (error) => {
+          assert.doesNotMatch(error.message, /unknown error/, "启动失败必须报出原因");
+          assert.match(error.message, /ENOENT/, "要带出 spawnSync 的错误码");
+          return true;
+        },
+      );
+    },
+    {
+      // 解释器路径不存在时 spawnSync 的形态：status null、两路输出皆空，线索只在 result.error。
+      docxResult: ({ command }) => ({
+        status: null,
+        stdout: "",
+        stderr: "",
+        error: Object.assign(new Error("spawnSync ENOENT"), { code: "ENOENT", path: command }),
+      }),
+    },
+  ),
+);
 
-  const m = manifest[0];
-  assert.equal(typeof m.paperTitle, "string");
-  assert.equal(typeof m.answerTitle, "string");
-  assert.equal(typeof m.paperLength, "number");
-  assert.equal(typeof m.answerLength, "number");
-  assert.equal(typeof m.paperBytes, "number");
-  assert.equal(typeof m.answerBytes, "number");
-  assert.deepEqual(m.counts, { single: 20, judge: 10, fill: 10, calc: 2, essay: 3 });
-  assert.equal(m.courseCode, "ml");
-  assert.equal(m.courseName, "机器学习概论");
-  assert.equal(m.paperCode, "010822405");
-  assert.equal(m.academicYear, "2025-2026");
-  assert.equal(m.term, "第二");
-  assert.match(m.targetMajor, /计算机科学与技术/);
-  assert.match(m.paperTitle, /机器学习概论/);
-  assert.match(m.answerTitle, /参考答案/);
-  assert.ok(m.paperLength > 0);
-  assert.ok(m.answerLength > 0);
-  assert.ok(m.paperBytes >= m.paperLength);
-  assert.ok(m.answerBytes >= m.answerLength);
-  // 2 个版本 x (正文 + 答案) = 4 次写；每次写对应 1 次 rumdl，外加每个版本 1 次 docx 导出。
-  assert.equal(writes.length, 4);
-  assert.equal(new Set(writes.map((w) => w.filePath)).size, 4, "每个版本的文件只写一次");
-  assert.equal(spawns.filter((s) => s.command === "rumdl").length, 4);
-  assert.equal(spawns.filter((s) => (s.args || []).includes(path.join(__dirname, "generate-exam-docx.ts"))).length, 2);
-  assert.equal(logs.length, 4);
-}));
+test(
+  "runCli returns a manifest for both generated paper versions",
+  withMocks(({ examModule, writes, spawns, logs }) => {
+    const manifest = examModule.runCli("ml-2026-1-A.md");
 
-test("runCli can generate a selected version list", withMocks(({ examModule, writes, spawns }) => {
-  const manifest = examModule.runCli("ml-2026-1-A.md", ["B"]);
+    assert.equal(Array.isArray(manifest), true);
+    assert.equal(manifest.length, 2);
+    assert.deepEqual(
+      manifest.map((m) => m.version),
+      ["A", "B"],
+    );
+    assert.deepEqual(
+      manifest.map((m) => path.basename(m.outPaper)),
+      ["ml-2025-2-A.md", "ml-2025-2-B.md"],
+    );
+    assert.deepEqual(
+      manifest.map((m) => path.basename(m.outAnswer)),
+      ["ml-2025-2-Ak.md", "ml-2025-2-Bk.md"],
+    );
 
-  assert.equal(manifest.length, 1);
-  assert.equal(manifest[0].version, "B");
-  assert.equal(path.basename(manifest[0].outPaper), "ml-2025-2-B.md");
-  assert.equal(path.basename(manifest[0].outAnswer), "ml-2025-2-Bk.md");
-  assert.equal(writes.length, 2);
-  assert.equal(spawns.length, 3);
-}));
+    const m = manifest[0];
+    assert.equal(typeof m.paperTitle, "string");
+    assert.equal(typeof m.answerTitle, "string");
+    assert.equal(typeof m.paperLength, "number");
+    assert.equal(typeof m.answerLength, "number");
+    assert.equal(typeof m.paperBytes, "number");
+    assert.equal(typeof m.answerBytes, "number");
+    assert.deepEqual(m.counts, { single: 20, judge: 10, fill: 10, calc: 2, essay: 3 });
+    assert.equal(m.courseCode, "ml");
+    assert.equal(m.courseName, "机器学习概论");
+    assert.equal(m.paperCode, "010822405");
+    assert.equal(m.academicYear, "2025-2026");
+    assert.equal(m.term, "第二");
+    assert.match(m.targetMajor, /计算机科学与技术/);
+    assert.match(m.paperTitle, /机器学习概论/);
+    assert.match(m.answerTitle, /参考答案/);
+    assert.ok(m.paperLength > 0);
+    assert.ok(m.answerLength > 0);
+    assert.ok(m.paperBytes >= m.paperLength);
+    assert.ok(m.answerBytes >= m.answerLength);
+    // 2 个版本 x (正文 + 答案) = 4 次写；每次写对应 1 次 rumdl，外加每个版本 1 次 docx 导出。
+    assert.equal(writes.length, 4);
+    assert.equal(new Set(writes.map((w) => w.filePath)).size, 4, "每个版本的文件只写一次");
+    assert.equal(spawns.filter((s) => s.command === "rumdl").length, 4);
+    assert.equal(
+      spawns.filter((s) => (s.args || []).includes(path.join(__dirname, "generate-exam-docx.ts")))
+        .length,
+      2,
+    );
+    assert.equal(logs.length, 4);
+  }),
+);
 
-test("publishGeneratedArtifacts 先确保输出目录存在（新克隆 outputs/ 被清空也不会 ENOENT）", withMocks(({ examModule, mkdirs }) => {
-  const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
-  examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" });
+test(
+  "runCli can generate a selected version list",
+  withMocks(({ examModule, writes, spawns }) => {
+    const manifest = examModule.runCli("ml-2026-1-A.md", ["B"]);
 
-  assert.equal(mkdirs.length, 1, "写文件前应建一次输出目录");
-  assert.equal(mkdirs[0].dirPath, "/tmp");
-  assert.deepEqual(mkdirs[0].options, { recursive: true });
-}));
+    assert.equal(manifest.length, 1);
+    assert.equal(manifest[0].version, "B");
+    assert.equal(path.basename(manifest[0].outPaper), "ml-2025-2-B.md");
+    assert.equal(path.basename(manifest[0].outAnswer), "ml-2025-2-Bk.md");
+    assert.equal(writes.length, 2);
+    assert.equal(spawns.length, 3);
+  }),
+);
+
+test(
+  "publishGeneratedArtifacts 先确保输出目录存在（新克隆 outputs/ 被清空也不会 ENOENT）",
+  withMocks(({ examModule, mkdirs }) => {
+    const manifestEntry = { outPaper: "/tmp/ml-2025-2-A.md", outAnswer: "/tmp/ml-2025-2-Ak.md" };
+    examModule.publishGeneratedArtifacts({ manifestEntry, paper: "p", answer: "a" });
+
+    assert.equal(mkdirs.length, 1, "写文件前应建一次输出目录");
+    assert.equal(mkdirs[0].dirPath, "/tmp");
+    assert.deepEqual(mkdirs[0].options, { recursive: true });
+  }),
+);
 
 test("resolveOutputPaths 不覆盖此前生成物：原名优先，冲突时试卷与答案卷同步递增", () => {
   delete require.cache[require.resolve(scriptPath)];

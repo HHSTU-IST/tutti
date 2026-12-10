@@ -18,7 +18,9 @@ function getTemplate() {
   if (templateCache !== null) return templateCache;
 
   if (!fs.existsSync(templatePath)) {
-    throw new Error(`未找到试卷模板：${templatePath}。模板为各课程共用，课程名通过 {{courseName}} 占位符替换。`);
+    throw new Error(
+      `未找到试卷模板：${templatePath}。模板为各课程共用，课程名通过 {{courseName}} 占位符替换。`,
+    );
   }
 
   templateCache = fs.readFileSync(templatePath, "utf8");
@@ -36,7 +38,7 @@ const DEFAULT_EXAM_LAYOUT = {
   judgeScore: 1,
   fillScore: 1,
   calcScore: 15,
-  essayScore: 10
+  essayScore: 10,
 };
 
 function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFileName }) {
@@ -51,7 +53,9 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       const value = values[key];
 
       if (value === undefined || value === null) {
-        throw new Error(`试卷模板占位符 {{${key}}} 没有取值，请检查 templates/examif.json 中的配置。`);
+        throw new Error(
+          `试卷模板占位符 {{${key}}} 没有取值，请检查 templates/examif.json 中的配置。`,
+        );
       }
 
       // 使用函数式 replacement：字符串形式的替换值会把题干里的 $& / $1 / $$ / $` 当成替换模式，
@@ -62,7 +66,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
 
   function uniqueByQuestion(list) {
     const seen = new Set();
-    return list.filter(item => {
+    return list.filter((item) => {
       const key = item.question;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -72,21 +76,21 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
 
   function collectTopicQuestions(type, perTopicCount) {
     const result = [];
-    topicOrder.forEach(topic => {
+    topicOrder.forEach((topic) => {
       result.push(...pickRandomMany(getQuestions(bank, topic, type), perTopicCount));
     });
     return result;
   }
 
   function collectAllQuestions(type) {
-    return topicOrder.flatMap(topic => getQuestions(bank, topic, type));
+    return topicOrder.flatMap((topic) => getQuestions(bank, topic, type));
   }
 
   function padToCount(current, allQuestions, targetCount) {
     if (current.length >= targetCount) return current.slice(0, targetCount);
 
-    const existing = new Set(current.map(item => item.question));
-    const paddingPool = allQuestions.filter(item => !existing.has(item.question));
+    const existing = new Set(current.map((item) => item.question));
+    const paddingPool = allQuestions.filter((item) => !existing.has(item.question));
     return current.concat(pickRandomMany(paddingPool, targetCount - current.length));
   }
 
@@ -117,15 +121,17 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
     let record: any = key ? examif[key] : null;
 
     if (!record) {
-      const matchedEntry = entries.find(([, value]) => value && (value as any).courseCode === courseCode);
+      const matchedEntry = entries.find(
+        ([, value]) => value && (value as any).courseCode === courseCode,
+      );
       if (!matchedEntry) {
         // 以前这里会退回 entries[0][1]——一旦 examif.json 里漏了本课程的记录，就会拿别的
         // 课程（courseName/yearRaw/termRaw/school 全都不是本课的）去出卷，产物看上去文件名对、
         // 内容全错，还是 exit 0。审计 N20 的"静默走偏"典型；改成显式抛错并列出手上现有哪些键。
         const availableKeys = entries.map(([k]) => k).join("、");
         throw new Error(
-          `templates/examif.json 里没找到课程代码为 "${courseCode}" 的记录（现有键：${availableKeys}）。`
-          + ` 请补一条 courseCode=${courseCode} 的记录再重跑，或直接指定要用的 examif 键名。`
+          `templates/examif.json 里没找到课程代码为 "${courseCode}" 的记录（现有键：${availableKeys}）。` +
+            ` 请补一条 courseCode=${courseCode} 的记录再重跑，或直接指定要用的 examif 键名。`,
         );
       }
       record = matchedEntry[1];
@@ -159,7 +165,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       // 组卷参数允许按课程覆盖（如 cv 把客观题压到 30 分），未写的字段沿用默认值。
       layout: Object.assign({}, DEFAULT_EXAM_LAYOUT, record.layout || {}),
       academicYear: calculateAcademicYear(yearRaw, termRaw),
-      term: calculateTermLabel(termRaw)
+      term: calculateTermLabel(termRaw),
     };
   }
 
@@ -223,18 +229,22 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
     const result = childProcess.spawnSync(rumdlBin, ["format", "-"], {
       input: text,
       encoding: "utf8",
-      stdio: "pipe"
+      stdio: "pipe",
     });
 
     if (result.error || result.status !== 0) {
       const stderr = (result.stderr || "").trim();
       const stdout = (result.stdout || "").trim();
-      throw new Error(`Markdown格式化失败：${label}\n${stderr || stdout || result.error?.message || "unknown error"}`);
+      throw new Error(
+        `Markdown格式化失败：${label}\n${stderr || stdout || result.error?.message || "unknown error"}`,
+      );
     }
 
     const formatted = typeof result.stdout === "string" ? result.stdout : "";
     if (!formatted.trim()) {
-      throw new Error(`Markdown格式化未返回内容：${label}。请确认 rumdl 版本支持 \`rumdl fmt -\` 读取标准输入。`);
+      throw new Error(
+        `Markdown格式化未返回内容：${label}。请确认 rumdl 版本支持 \`rumdl fmt -\` 读取标准输入。`,
+      );
     }
 
     // Apply LaTeX blank-line spacing after rumdl so it survives formatting.
@@ -254,7 +264,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
     const nodeBin = process.execPath;
     const result = childProcess.spawnSync(nodeBin, [docxScriptPath, mdPath], {
       encoding: "utf8",
-      stdio: "pipe"
+      stdio: "pipe",
     });
 
     if (result.status !== 0) {
@@ -271,7 +281,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
   }
 
   function renderSingle(question, index) {
-    return `${index}. ${getQuestionText(question, "single")}\n\n${question.options.map(option => `(${option.value})${option.text}`).join(" ")}\n`;
+    return `${index}. ${getQuestionText(question, "single")}\n\n${question.options.map((option) => `(${option.value})${option.text}`).join(" ")}\n`;
   }
 
   function renderJudge(question, index) {
@@ -309,15 +319,38 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
   function makePaper(spec) {
     // 组卷参数按课程取：examif.json 里的 layout 覆盖默认值，没写的字段沿用 DEFAULT_EXAM_LAYOUT。
     const layout = spec.layout || DEFAULT_EXAM_LAYOUT;
-    const questionSets = ["single", "judge", "fill"].map(type => padToCount(
-      uniqueByQuestion(collectTopicQuestions(type, type === "fill" ? fillPerTopic : 1)),
-      uniqueByQuestion(collectAllQuestions(type)),
-      layout[`${type}Count`]
-    ));
+    const questionSets = ["single", "judge", "fill"].map((type) =>
+      padToCount(
+        uniqueByQuestion(collectTopicQuestions(type, type === "fill" ? fillPerTopic : 1)),
+        uniqueByQuestion(collectAllQuestions(type)),
+        layout[`${type}Count`],
+      ),
+    );
     const [singleRaw, judgeRaw, fillRaw] = questionSets;
-    const single = singleRaw.map(question => normalizeQuestion(question, "single", topicNames[question.topic || ""] || "", question.topic || ""));
-    const judge = judgeRaw.map(question => normalizeQuestion(question, "judge", topicNames[question.topic || ""] || "", question.topic || ""));
-    const fill = fillRaw.map(question => normalizeQuestion(question, "fill", topicNames[question.topic || ""] || "", question.topic || ""));
+    const single = singleRaw.map((question) =>
+      normalizeQuestion(
+        question,
+        "single",
+        topicNames[question.topic || ""] || "",
+        question.topic || "",
+      ),
+    );
+    const judge = judgeRaw.map((question) =>
+      normalizeQuestion(
+        question,
+        "judge",
+        topicNames[question.topic || ""] || "",
+        question.topic || "",
+      ),
+    );
+    const fill = fillRaw.map((question) =>
+      normalizeQuestion(
+        question,
+        "fill",
+        topicNames[question.topic || ""] || "",
+        question.topic || "",
+      ),
+    );
     const calcQuestions = pickRandomMany(bank.calcQuestions || [], layout.calcCount);
     const essayQuestions = pickRandomMany(bank.combined || [], layout.essayCount);
 
@@ -326,11 +359,21 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
     const fillStart = judgeStart + layout.judgeCount;
     const calcStart = fillStart + layout.fillCount;
     const essayStart = calcStart + layout.calcCount;
-    const singleBlock = single.map((question, index) => renderSingle(question, index + singleStart)).join("\n");
-    const judgeBlock = judge.map((question, index) => renderJudge(question, index + judgeStart)).join("\n");
-    const fillBlock = fill.map((question, index) => renderFill(question, index + fillStart)).join("\n");
-    const calcBlock = calcQuestions.map((question, index) => renderCalc(question, index + calcStart)).join("\n\n");
-    const essayBlock = essayQuestions.map((question, index) => renderEssay(question, index + essayStart)).join("\n\n");
+    const singleBlock = single
+      .map((question, index) => renderSingle(question, index + singleStart))
+      .join("\n");
+    const judgeBlock = judge
+      .map((question, index) => renderJudge(question, index + judgeStart))
+      .join("\n");
+    const fillBlock = fill
+      .map((question, index) => renderFill(question, index + fillStart))
+      .join("\n");
+    const calcBlock = calcQuestions
+      .map((question, index) => renderCalc(question, index + calcStart))
+      .join("\n\n");
+    const essayBlock = essayQuestions
+      .map((question, index) => renderEssay(question, index + essayStart))
+      .join("\n\n");
 
     const paper = fillTemplate(getTemplate(), {
       school: layout.school,
@@ -355,7 +398,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       judgeQuestions: judgeBlock,
       fillQuestions: fillBlock,
       calcQuestions: calcBlock,
-      essayQuestions: essayBlock
+      essayQuestions: essayBlock,
     });
 
     const answer = [
@@ -365,23 +408,36 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       ``,
       `## 一、单项选择题（每小题${layout.singleScore}分，共${sectionTotal(layout.singleCount, layout.singleScore)}分）`,
       ``,
-      joinGrouped(single.map((q, i) => `${i + singleStart}. ${q.correctAnswer}`), 5),
+      joinGrouped(
+        single.map((q, i) => `${i + singleStart}. ${q.correctAnswer}`),
+        5,
+      ),
       ``,
       `## 二、判断题（每小题${layout.judgeScore}分，共${sectionTotal(layout.judgeCount, layout.judgeScore)}分）`,
       ``,
-      joinGrouped(judge.map((q, i) => `${i + judgeStart}. ${q.correctAnswer === "A" ? "T" : "F"}`), 5),
+      joinGrouped(
+        judge.map((q, i) => `${i + judgeStart}. ${q.correctAnswer === "A" ? "T" : "F"}`),
+        5,
+      ),
       ``,
       `## 三、填空题（每小题${layout.fillScore}分，共${sectionTotal(layout.fillCount, layout.fillScore)}分）`,
       ``,
-      joinGrouped(fill.map((q, i) => `${i + fillStart}. ${q.correctAnswer}`), 5),
+      joinGrouped(
+        fill.map((q, i) => `${i + fillStart}. ${q.correctAnswer}`),
+        5,
+      ),
       ``,
       `## 四、计算题（每小题${layout.calcScore}分，共${sectionTotal(layout.calcCount, layout.calcScore)}分）`,
       ``,
-      calcQuestions.map((q, i) => `### ${i + calcStart}. ${q.prompt || "计算题"}\n\n${q.answer}`).join("\n\n"),
+      calcQuestions
+        .map((q, i) => `### ${i + calcStart}. ${q.prompt || "计算题"}\n\n${q.answer}`)
+        .join("\n\n"),
       ``,
       `## 五、简答题（每小题${layout.essayScore}分，共${sectionTotal(layout.essayCount, layout.essayScore)}分）`,
       ``,
-      essayQuestions.map((q, i) => `### ${i + essayStart}. ${q.prompt || "简答题"}\n\n${q.answer}`).join("\n\n")
+      essayQuestions
+        .map((q, i) => `### ${i + essayStart}. ${q.prompt || "简答题"}\n\n${q.answer}`)
+        .join("\n\n"),
     ].join("\n");
 
     return {
@@ -392,13 +448,18 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
         judge: judge.length,
         fill: fill.length,
         calc: calcQuestions.length,
-        essay: essayQuestions.length
-      }
+        essay: essayQuestions.length,
+      },
     };
   }
 
   function getTitlePreview(text) {
-    return text.split("\n").map(line => line.trim()).filter(Boolean).slice(0, 2).join(" ");
+    return text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(" ");
   }
 
   function buildManifestEntry({ spec, version, outPaper, outAnswer, paper, answer, counts }) {
@@ -418,7 +479,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       answerLength: answer.length,
       paperBytes: Buffer.byteLength(paper, "utf8"),
       answerBytes: Buffer.byteLength(answer, "utf8"),
-      counts
+      counts,
     };
   }
 
@@ -439,15 +500,23 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
     const { outPaper, outAnswer } = resolveOutputPaths(baseName);
 
     return {
-      manifestEntry: buildManifestEntry({ spec: currentSpec, version, outPaper, outAnswer, paper, answer, counts }),
+      manifestEntry: buildManifestEntry({
+        spec: currentSpec,
+        version,
+        outPaper,
+        outAnswer,
+        paper,
+        answer,
+        counts,
+      }),
       paper,
-      answer
+      answer,
     };
   }
 
   function runCli(fileName = process.argv[2] || defaultFileName, versions = ["A", "B"]) {
     const spec = loadExamSpec(fileName);
-    return versions.map(version => {
+    return versions.map((version) => {
       const { manifestEntry, paper, answer } = buildVersionArtifacts({ spec, version });
       return publishGeneratedArtifacts({ manifestEntry, paper, answer });
     });
@@ -463,7 +532,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
     makePaperFileName,
     publishGeneratedArtifacts,
     resolveOutputPaths,
-    runCli
+    runCli,
   };
 }
 

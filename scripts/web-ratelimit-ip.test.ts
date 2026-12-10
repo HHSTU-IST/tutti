@@ -24,10 +24,14 @@ async function login(username, password) {
   const response = await fetch(baseUrl + "/api/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ username, password }),
   });
   let data = null;
-  try { data = await response.json(); } catch { data = null; }
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
   return { status: response.status, data };
 }
 
@@ -51,5 +55,9 @@ test("凭证喷洒：每个账号只试一次，靠 IP 兜底在第 4 个账号�
 
   const fourth = await login("spray-d", "whatever-wrong");
   assert.equal(fourth.status, 429, "累计到 IP 兜底阈值后，即使换了新账号也应拦下");
-  assert.match(String(fourth.data.error || ""), /该来源/, "IP 兜底应给出来源级别的提示，区别于单账号提示");
+  assert.match(
+    String(fourth.data.error || ""),
+    /该来源/,
+    "IP 兜底应给出来源级别的提示，区别于单账号提示",
+  );
 });

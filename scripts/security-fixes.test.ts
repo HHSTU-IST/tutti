@@ -20,10 +20,8 @@ const makeUser = (username, courses = ["py"]) => {
   const salt = auth.generateSalt();
   return { username, role: "user", courses, salt, hash: auth.hashPassword("pwd", salt) };
 };
-const writeUsers = users => fs.writeFileSync(
-  process.env.TUTTI_ACCOUNTS_PATH,
-  JSON.stringify({ version: 1, users })
-);
+const writeUsers = (users) =>
+  fs.writeFileSync(process.env.TUTTI_ACCOUNTS_PATH, JSON.stringify({ version: 1, users }));
 
 test("畸形 Cookie 不再抛 URIError，按未登录处理", () => {
   assert.deepEqual(auth.parseCookies("sid=%ZZ"), { sid: "%ZZ" });
@@ -41,7 +39,10 @@ test("上传大小上限：0.4MB 被拒，200.1MB 被拒，0.5MB 取整为 1MB",
 
 test("删号/改密码后旧会话被吊销（CLI 源码含吊销调用）", () => {
   const cli = fs.readFileSync(path.join(ROOT, "scripts/manage-accounts.ts"), "utf8");
-  const passwdBlock = cli.slice(cli.indexOf('if (command === "passwd")'), cli.indexOf('if (command === "remove")'));
+  const passwdBlock = cli.slice(
+    cli.indexOf('if (command === "passwd")'),
+    cli.indexOf('if (command === "remove")'),
+  );
   const removeBlock = cli.slice(cli.indexOf('if (command === "remove")'));
   assert.match(passwdBlock, /revokeSessionsForUsernames/, "passwd 分支必须吊销旧会话");
   assert.match(removeBlock, /revokeSessionsForUsernames/, "remove 分支必须吊销旧会话");
@@ -57,7 +58,10 @@ test("删号/改密码后旧会话被吊销（CLI 源码含吊销调用）", () 
 
 test("判题 index 必须为非负整数且在范围内（源码静态断言）", () => {
   const server = fs.readFileSync(path.join(ROOT, "web/server.ts"), "utf8");
-  const block = server.slice(server.indexOf("function handleCheck"), server.indexOf("function handleReadUploadRules"));
+  const block = server.slice(
+    server.indexOf("function handleCheck"),
+    server.indexOf("function handleReadUploadRules"),
+  );
   assert.match(block, /Number\.isInteger\(index\)/, "handleCheck 必须校验整数序号");
   assert.match(block, /index >= quiz\.items\.length/, "handleCheck 必须校验上界");
 });
@@ -72,7 +76,11 @@ test("作业删除带 openid 归属校验，调用方传入当前用户", () => 
   const deleteFn = homework.slice(homework.indexOf("export async function deleteHomeworkUpload"));
   assert.match(deleteFn, /actor !== owner/, "删除函数必须比对 openid");
   const page = fs.readFileSync(path.join(ROOT, "pages/homework/homework.ts"), "utf8");
-  assert.match(page, /deleteHomeworkUpload\(record, this\.wechatOpenId\)/, "调用方必须传当前用户 openid");
+  assert.match(
+    page,
+    /deleteHomeworkUpload\(record, this\.wechatOpenId\)/,
+    "调用方必须传当前用户 openid",
+  );
 });
 
 test.after(() => {

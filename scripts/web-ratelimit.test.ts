@@ -18,11 +18,15 @@ test("按 IP+用户名：连续失败到达阈值才封锁，成功清零后重�
     userWindowMs: 60_000,
     ipLimit: 1000,
     ipWindowMs: 60_000,
-    now: () => clock
+    now: () => clock,
   });
 
   for (let i = 0; i < 4; i += 1) {
-    assert.equal(throttle.check("1.1.1.1", "bob").blocked, false, "第 " + (i + 1) + " 次失败后仍应放行");
+    assert.equal(
+      throttle.check("1.1.1.1", "bob").blocked,
+      false,
+      "第 " + (i + 1) + " 次失败后仍应放行",
+    );
     throttle.recordFailure("1.1.1.1", "bob");
   }
   assert.equal(throttle.check("1.1.1.1", "bob").blocked, false, "第 5 次（尚未累计到 5）仍放行");
@@ -39,7 +43,11 @@ test("按 IP+用户名：连续失败到达阈值才封锁，成功清零后重�
 test("一次登录成功清空该「IP+用户名」的失败计数", () => {
   let clock = 1_000_000;
   const throttle = rateLimit.createLoginThrottle({
-    userLimit: 3, userWindowMs: 60_000, ipLimit: 1000, ipWindowMs: 60_000, now: () => clock
+    userLimit: 3,
+    userWindowMs: 60_000,
+    ipLimit: 1000,
+    ipWindowMs: 60_000,
+    now: () => clock,
   });
 
   throttle.recordFailure("9.9.9.9", "carol");
@@ -54,7 +62,11 @@ test("一次登录成功清空该「IP+用户名」的失败计数", () => {
 test("时间窗过期后失败计数自动失效", () => {
   let clock = 1_000_000;
   const throttle = rateLimit.createLoginThrottle({
-    userLimit: 2, userWindowMs: 60_000, ipLimit: 1000, ipWindowMs: 60_000, now: () => clock
+    userLimit: 2,
+    userWindowMs: 60_000,
+    ipLimit: 1000,
+    ipWindowMs: 60_000,
+    now: () => clock,
   });
 
   throttle.recordFailure("5.5.5.5", "dave");
@@ -72,10 +84,10 @@ test("按 IP 的全局兜底：跨大量用户名累计也能封锁", () => {
     userWindowMs: 60_000,
     ipLimit: 3,
     ipWindowMs: 60_000,
-    now: () => clock
+    now: () => clock,
   });
 
-  ["e1", "e2", "e3"].forEach(name => {
+  ["e1", "e2", "e3"].forEach((name) => {
     assert.equal(throttle.check("7.7.7.7", name).blocked, false);
     throttle.recordFailure("7.7.7.7", name);
   });
@@ -86,11 +98,18 @@ test("按 IP 的全局兜底：跨大量用户名累计也能封锁", () => {
 });
 
 test("resolveClientIp：不采信代理时忽略 x-forwarded-for，采信时取最左", () => {
-  const req = { headers: { "x-forwarded-for": "203.0.113.7, 70.41.3.18" }, socket: { remoteAddress: "10.0.0.9" } };
+  const req = {
+    headers: { "x-forwarded-for": "203.0.113.7, 70.41.3.18" },
+    socket: { remoteAddress: "10.0.0.9" },
+  };
 
   assert.equal(rateLimit.resolveClientIp(req, false), "10.0.0.9", "直连时伪造的头改不动限流 key");
   assert.equal(rateLimit.resolveClientIp(req, true), "203.0.113.7", "可信反代后取最左的源头 IP");
-  assert.equal(rateLimit.resolveClientIp({ headers: {}, socket: { remoteAddress: "10.0.0.9" } }, true), "10.0.0.9", "可信但没有该头时回落到连接 IP");
+  assert.equal(
+    rateLimit.resolveClientIp({ headers: {}, socket: { remoteAddress: "10.0.0.9" } }, true),
+    "10.0.0.9",
+    "可信但没有该头时回落到连接 IP",
+  );
 });
 
 test("trustProxyEnabled 只在显式打开时为真", () => {
@@ -121,8 +140,11 @@ fs.writeFileSync(
   accountsPath,
   JSON.stringify({
     version: 1,
-    users: [makeUser("victim", "right-pwd", "user", ["py"]), makeUser("spoof", "right-pwd", "user", ["py"])]
-  })
+    users: [
+      makeUser("victim", "right-pwd", "user", ["py"]),
+      makeUser("spoof", "right-pwd", "user", ["py"]),
+    ],
+  }),
 );
 
 const { startServer } = require("../web/server.ts");
@@ -134,10 +156,14 @@ async function login(username, password, headers = {}) {
   const response = await fetch(baseUrl + "/api/login", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify({ username, password }),
   });
   let data = null;
-  try { data = await response.json(); } catch { data = null; }
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
   return { status: response.status, data };
 }
 

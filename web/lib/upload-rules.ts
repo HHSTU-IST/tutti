@@ -27,7 +27,7 @@ const rulesCache = createMtimeJsonCache(() => RULES_PATH, {
   // 缓存 normalizeRules 的产出：热路径就一次 statSync、不再 parse 也不再跑 ReDoS 检测。
   transform: (parsed) => normalizeRules(parsed),
   // 文件损坏或含危险正则：与旧代码一样，返回 DEFAULT_RULES 的浅拷贝（避免调用方改了污染缓存）。
-  fallbackOnError: () => Object.assign({}, DEFAULT_RULES)
+  fallbackOnError: () => Object.assign({}, DEFAULT_RULES),
 });
 
 // base64 每 3 字节膨胀成 4 字符，再留出 JSON 包裹与文件名的余量。
@@ -67,7 +67,10 @@ function skipCharClass(src, i) {
   if (src[i] === "^") i += 1;
   if (src[i] === "]") i += 1; // 紧跟 "^" 或开头的 "]" 是字面量
   while (i < src.length) {
-    if (src[i] === "\\") { i += 2; continue; }
+    if (src[i] === "\\") {
+      i += 2;
+      continue;
+    }
     if (src[i] === "]") return i + 1;
     i += 1;
   }
@@ -79,10 +82,19 @@ function findMatchingParen(src, openIdx) {
   let depth = 0;
   for (let i = openIdx; i < src.length; i += 1) {
     const c = src[i];
-    if (c === "\\") { i += 1; continue; }
-    if (c === "[") { i = skipCharClass(src, i) - 1; continue; }
+    if (c === "\\") {
+      i += 1;
+      continue;
+    }
+    if (c === "[") {
+      i = skipCharClass(src, i) - 1;
+      continue;
+    }
     if (c === "(") depth += 1;
-    else if (c === ")") { depth -= 1; if (depth === 0) return i; }
+    else if (c === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
   }
   return -1;
 }
@@ -91,8 +103,14 @@ function findMatchingParen(src, openIdx) {
 function bodyHasOpenQuantifier(body) {
   for (let i = 0; i < body.length; i += 1) {
     const c = body[i];
-    if (c === "\\") { i += 1; continue; }
-    if (c === "[") { i = skipCharClass(body, i) - 1; continue; }
+    if (c === "\\") {
+      i += 1;
+      continue;
+    }
+    if (c === "[") {
+      i = skipCharClass(body, i) - 1;
+      continue;
+    }
     if (c === "*" || c === "+") return true;
     if (c === "{" && /^\{\d+,\}/.test(body.slice(i))) return true;
   }
@@ -110,14 +128,23 @@ function groupIsQuantifiedOpenEnded(src, closeIdx) {
 function isReDoSProne(src) {
   for (let i = 0; i < src.length; i += 1) {
     const c = src[i];
-    if (c === "\\") { i += 1; continue; }
-    if (c === "[") { i = skipCharClass(src, i) - 1; continue; }
+    if (c === "\\") {
+      i += 1;
+      continue;
+    }
+    if (c === "[") {
+      i = skipCharClass(src, i) - 1;
+      continue;
+    }
     if (c !== "(") continue;
 
     const closeIdx = findMatchingParen(src, i);
     if (closeIdx < 0) continue;
 
-    if (groupIsQuantifiedOpenEnded(src, closeIdx) && bodyHasOpenQuantifier(src.slice(i + 1, closeIdx))) {
+    if (
+      groupIsQuantifiedOpenEnded(src, closeIdx) &&
+      bodyHasOpenQuantifier(src.slice(i + 1, closeIdx))
+    ) {
       return true;
     }
   }
@@ -127,15 +154,21 @@ function isReDoSProne(src) {
 function normalizeRules(input) {
   const source = input && typeof input === "object" ? input : {};
   const extensions = (Array.isArray(source.allowedExtensions) ? source.allowedExtensions : [])
-    .map(item => String(item || "").trim().toLowerCase())
+    .map((item) =>
+      String(item || "")
+        .trim()
+        .toLowerCase(),
+    )
     .filter(Boolean)
-    .map(item => (item.startsWith(".") ? item : `.${item}`));
+    .map((item) => (item.startsWith(".") ? item : `.${item}`));
 
   if (!extensions.length) {
     throw new Error("至少需要一种允许的文件格式");
   }
 
-  const pattern = String(source.filenamePattern === undefined ? DEFAULT_RULES.filenamePattern : source.filenamePattern);
+  const pattern = String(
+    source.filenamePattern === undefined ? DEFAULT_RULES.filenamePattern : source.filenamePattern,
+  );
   try {
     new RegExp(pattern);
   } catch (error) {
@@ -151,7 +184,9 @@ function normalizeRules(input) {
 
   // 先取整再校验：曾有一版先判 >0、再 Math.round，导致 0.4MB 通过校验却存成 0MB，
   // 上传规则静默失效（任何文件都超限且无提示）。取整落在 1..200 才是合法值。
-  const rawMaxSizeMb = Number(source.maxSizeMb === undefined ? DEFAULT_RULES.maxSizeMb : source.maxSizeMb);
+  const rawMaxSizeMb = Number(
+    source.maxSizeMb === undefined ? DEFAULT_RULES.maxSizeMb : source.maxSizeMb,
+  );
   const maxSizeMb = Math.round(rawMaxSizeMb);
   // 原始值也必须落界，否则 200.1 会被取整成 200 悄悄放行（旧版是拒绝的）。
   if (!Number.isFinite(rawMaxSizeMb) || rawMaxSizeMb < 0.5 || rawMaxSizeMb > MAX_SIZE_LIMIT_MB) {
@@ -162,7 +197,7 @@ function normalizeRules(input) {
     allowedExtensions: Array.from(new Set(extensions)),
     maxSizeMb,
     filenamePattern: pattern,
-    filenameHint: String(source.filenameHint === undefined ? "" : source.filenameHint).trim()
+    filenameHint: String(source.filenameHint === undefined ? "" : source.filenameHint).trim(),
   };
 }
 
@@ -176,7 +211,7 @@ function writeRules(input) {
 
 function describeRules(rules) {
   return Object.assign({}, rules, {
-    extensionsText: rules.allowedExtensions.join("、")
+    extensionsText: rules.allowedExtensions.join("、"),
   });
 }
 
@@ -191,7 +226,10 @@ function checkFile(fileName, sizeBytes, rules) {
 
   const extension = path.extname(base).toLowerCase();
   if (!rules.allowedExtensions.includes(extension)) {
-    return { ok: false, error: `不支持的文件格式 ${extension || "（无扩展名）"}，仅允许 ${rules.allowedExtensions.join("、")}` };
+    return {
+      ok: false,
+      error: `不支持的文件格式 ${extension || "（无扩展名）"}，仅允许 ${rules.allowedExtensions.join("、")}`,
+    };
   }
 
   const size = Number(sizeBytes) || 0;
@@ -207,7 +245,7 @@ function checkFile(fileName, sizeBytes, rules) {
   if (rules.filenamePattern && !new RegExp(rules.filenamePattern).test(base)) {
     return {
       ok: false,
-      error: rules.filenameHint ? `文件名不符合要求：${rules.filenameHint}` : "文件名不符合要求"
+      error: rules.filenameHint ? `文件名不符合要求：${rules.filenameHint}` : "文件名不符合要求",
     };
   }
 
@@ -242,10 +280,13 @@ function indexLockPath() {
 // 会冻结整个事件循环——一个上传排队就让所有并发请求遭殃。改成 setTimeout 后，
 // 等锁期间让出 loop，其他请求照跑（审计 N7）。
 function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const LOCK_ACQUIRE_TIMEOUT_MS = Number(process.env.TUTTI_INDEX_LOCK_TIMEOUT_MS) > 0 ? Number(process.env.TUTTI_INDEX_LOCK_TIMEOUT_MS) : 5000;
+const LOCK_ACQUIRE_TIMEOUT_MS =
+  Number(process.env.TUTTI_INDEX_LOCK_TIMEOUT_MS) > 0
+    ? Number(process.env.TUTTI_INDEX_LOCK_TIMEOUT_MS)
+    : 5000;
 const LOCK_RETRY_MS = 25;
 // 持锁进程若中途崩溃没来得及放锁，超过这个时长就判定为陈旧锁并抢占，避免永久卡死。
 // 注意：正常持有者每 LOCK_HEARTBEAT_MS 会 touch 一次锁文件 mtime（见 withIndexLock 心跳），
@@ -259,7 +300,7 @@ async function withIndexLock(mutate) {
   const lockPath = indexLockPath();
   const deadline = Date.now() + LOCK_ACQUIRE_TIMEOUT_MS;
 
-  for (; ;) {
+  for (;;) {
     let acquired = false;
     try {
       const fd = fs.openSync(lockPath, "wx"); // O_CREAT|O_EXCL：只有第一个进程能建成，天然的互斥
@@ -344,7 +385,7 @@ async function saveUpload({ courseId, username, fileName, sizeBytes, content }) 
     originalName: check.safeName,
     storedName,
     sizeBytes,
-    uploadedAt: new Date().toISOString()
+    uploadedAt: new Date().toISOString(),
   };
 
   // 读-改-写整段进锁：否则两条并发上传会各自读到同一份旧索引、后写的覆盖先写的。
@@ -358,7 +399,7 @@ async function saveUpload({ courseId, username, fileName, sizeBytes, content }) 
 }
 
 function listUploads({ username, isAdmin }) {
-  return readIndex().filter(record => isAdmin || record.username === username);
+  return readIndex().filter((record) => isAdmin || record.username === username);
 }
 
 /**
@@ -371,7 +412,7 @@ function listUploads({ username, isAdmin }) {
 async function deleteUpload({ id, username, isAdmin }) {
   return await withIndexLock(() => {
     const records = readIndex();
-    const index = records.findIndex(record => record.id === id);
+    const index = records.findIndex((record) => record.id === id);
     if (index < 0) {
       const error = new Error("上传记录不存在");
       error.status = 404;
@@ -423,5 +464,5 @@ module.exports = {
   readRules,
   saveUpload,
   uploadBodyLimitBytes,
-  writeRules
+  writeRules,
 };

@@ -8,7 +8,7 @@ const { Module } = require("module");
 const ROOT = path.join(__dirname, "..");
 const TARGETS = [
   ["web/public/app.ts", "web/public/app.js"],
-  ["cloudfunctions/login/index.ts", "cloudfunctions/login/index.js"]
+  ["cloudfunctions/login/index.ts", "cloudfunctions/login/index.js"],
 ];
 
 function build() {

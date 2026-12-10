@@ -31,7 +31,7 @@ function seedRecord() {
     username: "stu-local",
     fileName: "2023010101_A_py.pdf",
     sizeBytes: 3,
-    content: Buffer.from("xyz")
+    content: Buffer.from("xyz"),
   });
 }
 
@@ -44,7 +44,9 @@ test("saveUpload 原子落盘：不留下 .tmp / .lock 残留，索引可解析"
   await seedRecord();
 
   assert.equal(recordCount(), before + 1, "记录数应正好加一");
-  const leftovers = fs.readdirSync(uploadsDir).filter(name => name.endsWith(".tmp") || name.endsWith(".lock"));
+  const leftovers = fs
+    .readdirSync(uploadsDir)
+    .filter((name) => name.endsWith(".tmp") || name.endsWith(".lock"));
   assert.deepEqual(leftovers, [], `目录里不应残留临时/锁文件，实际有 ${leftovers.join(", ")}`);
 });
 
@@ -73,7 +75,7 @@ test("并发上传不丢更新：多进程同时写，最终记录数等于总�
        for (let i = 0; i < n; i += 1) {
          await rules.saveUpload({ courseId: "py", username: "stu-" + pid, fileName: "2023010101_A_py.pdf", sizeBytes: 3, content: Buffer.from("payload") });
        }
-     })().catch(err => { console.error(err); process.exit(1); });`
+     })().catch(err => { console.error(err); process.exit(1); });`,
   );
 
   const CHILDREN = 3;
@@ -82,22 +84,26 @@ test("并发上传不丢更新：多进程同时写，最终记录数等于总�
   const expectedDelta = CHILDREN * PER_CHILD + PARENT_WRITES;
   const before = recordCount();
 
-  const children = Array.from({ length: CHILDREN }, () =>
-    new Promise<void>((resolve, reject) => {
-      const proc = spawn(process.execPath, [childScript], {
-        env: {
-          ...process.env,
-          TUTTI_DATA_DIR: tempDir,
-          TUTTI_UPLOADS_DIR: uploadsDir,
-          TUTTI_RULES_PATH: process.env.TUTTI_RULES_PATH,
-          UPLOAD_RULES_MODULE: MODULE_PATH,
-          CHILD_WRITES: String(PER_CHILD)
-        },
-        stdio: "ignore"
-      });
-      proc.on("error", reject);
-      proc.on("exit", code => (code === 0 ? resolve() : reject(new Error(`子进程退出码 ${code}`))));
-    })
+  const children = Array.from(
+    { length: CHILDREN },
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const proc = spawn(process.execPath, [childScript], {
+          env: {
+            ...process.env,
+            TUTTI_DATA_DIR: tempDir,
+            TUTTI_UPLOADS_DIR: uploadsDir,
+            TUTTI_RULES_PATH: process.env.TUTTI_RULES_PATH,
+            UPLOAD_RULES_MODULE: MODULE_PATH,
+            CHILD_WRITES: String(PER_CHILD),
+          },
+          stdio: "ignore",
+        });
+        proc.on("error", reject);
+        proc.on("exit", (code) =>
+          code === 0 ? resolve() : reject(new Error(`子进程退出码 ${code}`)),
+        );
+      }),
   );
 
   // 父进程同时也在写，和子进程抢同一把锁，制造真实的读-改-写竞争。
@@ -109,5 +115,8 @@ test("并发上传不丢更新：多进程同时写，最终记录数等于总�
 
   const after = recordCount();
   assert.equal(after - before, expectedDelta, "并发写入不应互相覆盖（丢更新）");
-  assert.ok(fs.existsSync(INDEX_FILE), "索引文件应存在且是完整 JSON（前面 readIndexRaw 已成功解析）");
+  assert.ok(
+    fs.existsSync(INDEX_FILE),
+    "索引文件应存在且是完整 JSON（前面 readIndexRaw 已成功解析）",
+  );
 });

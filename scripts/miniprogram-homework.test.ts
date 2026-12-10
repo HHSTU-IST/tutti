@@ -29,7 +29,7 @@ test("校验结论与网页端 checkFile 完全一致", () => {
     ["2023010101_张三_py", 1024, "没有扩展名"],
     ["../2023010101_张三_py.pdf", 1024, "带路径的文件名"],
     ["", 1024, "空文件名"],
-    ["2023010101_张三_py.pdf", 20 * 1024 * 1024, "超过大小上限"]
+    ["2023010101_张三_py.pdf", 20 * 1024 * 1024, "超过大小上限"],
   ];
 
   cases.forEach(([fileName, sizeBytes, label]) => {
@@ -46,7 +46,11 @@ test("校验失败时给出的是能照着改的具体原因", () => {
   assert.equal(rejected.ok, false);
   assert.match(rejected.error, /文件名不符合要求/, "命名不符要提示命名要求，而不是笼统的失败");
 
-  const oversized = rules.checkHomeworkFile("2023010101_张三_py.pdf", 11 * 1024 * 1024, rules.defaultUploadRules());
+  const oversized = rules.checkHomeworkFile(
+    "2023010101_张三_py.pdf",
+    11 * 1024 * 1024,
+    rules.defaultUploadRules(),
+  );
   assert.match(oversized.error, /10 MB/);
 });
 
@@ -64,7 +68,7 @@ test("作业上传开关在开发与生产配置里都有显式取值", () => {
   assert.equal(occurrences.length, 2, "开发与生产两套配置都要显式写 enableHomeworkUpload");
   assert.ok(
     source.includes("enableHomeworkUpload: false") && source.includes("enableHomeworkUpload: true"),
-    "开发配置要关掉（本地没有云环境），生产配置要打开（否则线上没有作业入口）"
+    "开发配置要关掉（本地没有云环境），生产配置要打开（否则线上没有作业入口）",
   );
 });
 
@@ -72,8 +76,11 @@ test("作业上传页面的字段与接口都接上了", () => {
   const page = fs.readFileSync(path.join(APP_DIR, "pages/homework/homework.ts"), "utf8");
   const appJson = JSON.parse(fs.readFileSync(path.join(APP_DIR, "app.json"), "utf8"));
 
-  assert.ok(appJson.pages.includes("pages/homework/homework"), "app.json 里没注册作业页，点入口会跳到不存在的页面");
-  ["uploadHomeworkFile", "listHomeworkUploads", "deleteHomeworkUpload"].forEach(name => {
+  assert.ok(
+    appJson.pages.includes("pages/homework/homework"),
+    "app.json 里没注册作业页，点入口会跳到不存在的页面",
+  );
+  ["uploadHomeworkFile", "listHomeworkUploads", "deleteHomeworkUpload"].forEach((name) => {
     assert.match(page, new RegExp(`\\b${name}\\(`), `pages/homework/homework.ts 没调用 ${name}`);
   });
 });

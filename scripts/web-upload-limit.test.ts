@@ -40,7 +40,7 @@ test("上传闸门不会把计数放成负数", () => {
 // ---- body 上限按 maxSizeMb 推导 ----
 
 test("body 上限能容下一个刚好 maxSizeMb 的文件（不会误杀合规大文件）", () => {
-  [1, 10, 50, 200].forEach(maxSizeMb => {
+  [1, 10, 50, 200].forEach((maxSizeMb) => {
     const cap = uploadRules.uploadBodyLimitBytes({ maxSizeMb });
     const needed = base64LengthOf(maxSizeMb * MB);
     assert.ok(cap >= needed, `maxSizeMb=${maxSizeMb} 时上限 ${cap} 应 >= base64 需求 ${needed}`);
@@ -48,8 +48,15 @@ test("body 上限能容下一个刚好 maxSizeMb 的文件（不会误杀合规�
 });
 
 test("body 上限随 maxSizeMb 单调变大，且根因文案带上限数字", () => {
-  assert.ok(uploadRules.uploadBodyLimitBytes({ maxSizeMb: 20 }) > uploadRules.uploadBodyLimitBytes({ maxSizeMb: 10 }));
-  assert.match(uploadRules.describeUploadOversize({ maxSizeMb: 7 }), /7 MB/, "文案应点名当前大小上限");
+  assert.ok(
+    uploadRules.uploadBodyLimitBytes({ maxSizeMb: 20 }) >
+      uploadRules.uploadBodyLimitBytes({ maxSizeMb: 10 }),
+  );
+  assert.match(
+    uploadRules.describeUploadOversize({ maxSizeMb: 7 }),
+    /7 MB/,
+    "文案应点名当前大小上限",
+  );
 });
 
 // ---- 集成：超大上传给出 413 根因，合规小文件正常 200 ----
@@ -63,7 +70,10 @@ process.env.TUTTI_RULES_PATH = path.join(tempDir, "upload-rules.json");
 process.env.TUTTI_UPLOADS_DIR = path.join(tempDir, "uploads");
 process.env.TUTTI_COOKIE_SECURE = "0";
 
-fs.writeFileSync(accountsPath, JSON.stringify({ version: 1, users: [makeUser("admin", "admin-pwd", "admin", [])] }));
+fs.writeFileSync(
+  accountsPath,
+  JSON.stringify({ version: 1, users: [makeUser("admin", "admin-pwd", "admin", [])] }),
+);
 
 const { startServer } = require("../web/server.ts");
 
@@ -77,12 +87,16 @@ async function call(pathname: string, options: any = {}) {
   const response = await fetch(baseUrl + pathname, {
     method: options.method || "GET",
     headers,
-    body: options.body ? JSON.stringify(options.body) : undefined
+    body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const setCookie = response.headers.get("set-cookie");
   if (setCookie) cookie = setCookie.split(";")[0];
   let data = null;
-  try { data = await response.json(); } catch { data = null; }
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
   return { status: response.status, data };
 }
 
@@ -105,22 +119,39 @@ test("把 maxSizeMb 调到 1 后：小文件正常入库，超大文件被 413 �
   await login("admin", "admin-pwd");
   const saved = await call("/api/settings/upload", {
     method: "PUT",
-    body: { allowedExtensions: [".txt"], filenamePattern: "^hw-\\d{2}\\.txt$", filenameHint: "hw-两位数字.txt", maxSizeMb: 1 }
+    body: {
+      allowedExtensions: [".txt"],
+      filenamePattern: "^hw-\\d{2}\\.txt$",
+      filenameHint: "hw-两位数字.txt",
+      maxSizeMb: 1,
+    },
   });
   assert.equal(saved.status, 200);
   assert.equal(saved.data.rules.maxSizeMb, 1, "接口应把当前大小上限如实回显");
 
   const ok = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "hw-01.txt", contentBase64: Buffer.from("hello").toString("base64") }
+    body: {
+      courseId: "py",
+      fileName: "hw-01.txt",
+      contentBase64: Buffer.from("hello").toString("base64"),
+    },
   });
   assert.equal(ok.status, 200, "远小于上限的合规文件不该被新的动态上限误杀");
 
   // 5 MB → base64 约 6.7 MB，远超 maxSizeMb=1 推导出的 body 上限，应在传输层被挡下。
   const huge = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "hw-02.txt", contentBase64: Buffer.alloc(5 * MB, 7).toString("base64") }
+    body: {
+      courseId: "py",
+      fileName: "hw-02.txt",
+      contentBase64: Buffer.alloc(5 * MB, 7).toString("base64"),
+    },
   });
   assert.equal(huge.status, 413, "超大请求体应返回 413");
-  assert.match(String(huge.data.error || ""), /1 MB/, "报错要点名当前 1 MB 上限这个根因，而不是泛泛的「请求体过大」");
+  assert.match(
+    String(huge.data.error || ""),
+    /1 MB/,
+    "报错要点名当前 1 MB 上限这个根因，而不是泛泛的「请求体过大」",
+  );
 });

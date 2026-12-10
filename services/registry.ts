@@ -28,7 +28,7 @@ export const AGENT_REGISTRY: Record<string, AgentDefinition> = {
   py: { id: "py", bank: pyBank },
   ml: { id: "ml", bank: mlBank },
   al: { id: "al", bank: alBank },
-  cv: { id: "cv", bank: cvBank }
+  cv: { id: "cv", bank: cvBank },
 };
 
 export function getAvailableAgentIds(): AgentKind[] {
@@ -63,7 +63,7 @@ function declaredTopicKeys(kind: AgentKind): string[] {
 
   const order = getAgentConfig(kind).topicOrder;
   const keys = Array.isArray(order) && order.length ? order : Object.keys(bank);
-  return keys.filter(key => key !== "_config" && isTopicBank(bank[key]));
+  return keys.filter((key) => key !== "_config" && isTopicBank(bank[key]));
 }
 
 export function getTopicName(kind: AgentKind, key: string): string {
@@ -75,7 +75,7 @@ export function buildAgentTopics(kind: AgentKind): TopicItem[] {
   const bank = getAgentBank(kind);
   if (!bank) return [];
 
-  return declaredTopicKeys(kind).map(key => {
+  return declaredTopicKeys(kind).map((key) => {
     const topic = bank[key] as TopicBank;
 
     return {
@@ -83,26 +83,28 @@ export function buildAgentTopics(kind: AgentKind): TopicItem[] {
       name: getTopicName(kind, key),
       // 进度分母与「这题练过没有」都按全部题型算：漏掉填空会让含填空题的专题永远到不了 100%。
       total: (topic.single || []).length + (topic.judge || []).length + (topic.fill || []).length,
-      buttonClass: "topic-btn"
+      buttonClass: "topic-btn",
     };
   });
 }
 
 // 课程清单用于首页展示：全部题库都内置在同一个小程序里，是否可进入由后台授权决定。
 export function listAgentCourses(): CourseOption[] {
-  return getAvailableAgentIds().map(id => {
+  return getAvailableAgentIds().map((id) => {
     const bank = getAgentBank(id) as QuizBank;
     const topicKeys = declaredTopicKeys(id);
     const questionTotal = topicKeys.reduce((total, key) => {
       const topic = bank[key] as TopicBank;
-      return total + (topic.single || []).length + (topic.judge || []).length + (topic.fill || []).length;
+      return (
+        total + (topic.single || []).length + (topic.judge || []).length + (topic.fill || []).length
+      );
     }, 0);
 
     return {
       id,
       title: getAgentTitle(id),
       topicCount: topicKeys.length,
-      questionTotal
+      questionTotal,
     };
   });
 }

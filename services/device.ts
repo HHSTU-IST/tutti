@@ -1,4 +1,11 @@
-export type RuntimePlatform = "harmonyos" | "ios" | "android" | "devtools" | "windows" | "mac" | "unknown";
+export type RuntimePlatform =
+  | "harmonyos"
+  | "ios"
+  | "android"
+  | "devtools"
+  | "windows"
+  | "mac"
+  | "unknown";
 
 export interface RuntimeDeviceInfo {
   platform: RuntimePlatform;
@@ -32,7 +39,7 @@ export function getRuntimeDeviceInfo(): RuntimeDeviceInfo {
     brand,
     model,
     isHarmonyOS: platform === "harmonyos",
-    platformClass: `platform-${platform}`
+    platformClass: `platform-${platform}`,
   };
 }
 
@@ -70,14 +77,23 @@ function readDeviceInfo(): ReadableDeviceInfo {
   return {};
 }
 
-function normalizePlatform(info: { rawPlatform: string; system: string; brand: string }): RuntimePlatform {
+function normalizePlatform(info: {
+  rawPlatform: string;
+  system: string;
+  brand: string;
+}): RuntimePlatform {
   const value = `${info.rawPlatform} ${info.system} ${info.brand}`.toLowerCase();
 
-  if (value.indexOf("harmony") >= 0 || value.indexOf("openharmony") >= 0 || value.indexOf("hmos") >= 0) {
+  if (
+    value.indexOf("harmony") >= 0 ||
+    value.indexOf("openharmony") >= 0 ||
+    value.indexOf("hmos") >= 0
+  ) {
     return "harmonyos";
   }
 
-  if (value.indexOf("ios") >= 0 || value.indexOf("iphone") >= 0 || value.indexOf("ipad") >= 0) return "ios";
+  if (value.indexOf("ios") >= 0 || value.indexOf("iphone") >= 0 || value.indexOf("ipad") >= 0)
+    return "ios";
   if (value.indexOf("android") >= 0) return "android";
   if (value.indexOf("devtools") >= 0) return "devtools";
   if (value.indexOf("windows") >= 0) return "windows";

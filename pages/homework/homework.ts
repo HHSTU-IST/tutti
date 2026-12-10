@@ -6,13 +6,13 @@ import {
   deleteHomeworkUpload,
   isHomeworkUploadEnabled,
   listHomeworkUploads,
-  uploadHomeworkFile
+  uploadHomeworkFile,
 } from "../../services/homework";
 import {
   checkHomeworkFile,
   defaultUploadRules,
   describeFileSize,
-  describeUploadRules
+  describeUploadRules,
 } from "../../services/upload-rules";
 import type { HomeworkUploadRecord } from "../../types/homework";
 
@@ -63,7 +63,7 @@ Page<HomeworkData, HomeworkPageInstance>({
     filenameHint: "",
     uploading: false,
     uploads: [],
-    hasUploads: false
+    hasUploads: false,
   },
 
   wechatOpenId: "",
@@ -76,7 +76,7 @@ Page<HomeworkData, HomeworkPageInstance>({
 
   refreshDeviceInfo() {
     this.setData({
-      platformClass: resolveDeviceInfo().platformClass
+      platformClass: resolveDeviceInfo().platformClass,
     });
   },
 
@@ -85,7 +85,7 @@ Page<HomeworkData, HomeworkPageInstance>({
     if (!isHomeworkUploadEnabled()) {
       this.setData({
         isReady: false,
-        readyMessage: "本小程序未开启作业上传，如需提交作业请联系管理员。"
+        readyMessage: "本小程序未开启作业上传，如需提交作业请联系管理员。",
       });
       return;
     }
@@ -96,7 +96,7 @@ Page<HomeworkData, HomeworkPageInstance>({
         isReady: false,
         readyMessage: hasMissingProductionConfig()
           ? MISSING_CONFIG_MESSAGE
-          : (getLastLoginFailure() || "未读取到题库授权，请返回首页完成微信登录。")
+          : getLastLoginFailure() || "未读取到题库授权，请返回首页完成微信登录。",
       });
       return;
     }
@@ -106,7 +106,7 @@ Page<HomeworkData, HomeworkPageInstance>({
     if (!course || session.agents[kind] !== true) {
       this.setData({
         isReady: false,
-        readyMessage: `「${course ? course.title : kind}」尚未开通，请返回课程列表选择已开通的题库。`
+        readyMessage: `「${course ? course.title : kind}」尚未开通，请返回课程列表选择已开通的题库。`,
       });
       return;
     }
@@ -120,7 +120,7 @@ Page<HomeworkData, HomeworkPageInstance>({
       kind,
       title: course.title,
       rulesText: `允许格式：${described.extensionsText} · 大小上限 ${described.maxSizeText}`,
-      filenameHint: described.filenameHint
+      filenameHint: described.filenameHint,
     });
 
     await this.reloadUploads();
@@ -131,20 +131,20 @@ Page<HomeworkData, HomeworkPageInstance>({
       const records = await listHomeworkUploads(this.wechatOpenId, this.data.kind);
       this.records = records;
       this.setData({
-        uploads: records.map(record => ({
+        uploads: records.map((record) => ({
           id: record._id || record.storedName,
           name: record.originalName,
           sizeText: describeFileSize(record.sizeBytes),
-          timeText: formatUploadTime(record.uploadedAt)
+          timeText: formatUploadTime(record.uploadedAt),
         })),
-        hasUploads: records.length > 0
+        hasUploads: records.length > 0,
       });
     } catch {
       this.records = [];
       this.setData({ uploads: [], hasUploads: false });
       wx.showToast({
         title: "上传记录读取失败",
-        icon: "none"
+        icon: "none",
       });
     }
   },
@@ -156,13 +156,13 @@ Page<HomeworkData, HomeworkPageInstance>({
     wx.chooseMessageFile({
       count: 1,
       type: "file",
-      success: result => {
+      success: (result) => {
         const file = result.tempFiles && result.tempFiles[0];
         if (file) void this.handleChosenFile(file);
       },
       fail: () => {
         // 用户在选文件面板上取消，不算失败，不用弹提示。
-      }
+      },
     });
   },
 
@@ -174,7 +174,7 @@ Page<HomeworkData, HomeworkPageInstance>({
         title: "这份文件不能上传",
         content: check.error,
         showCancel: false,
-        confirmText: "知道了"
+        confirmText: "知道了",
       });
       return;
     }
@@ -188,7 +188,7 @@ Page<HomeworkData, HomeworkPageInstance>({
         wechatOpenId: this.wechatOpenId,
         filePath: file.path,
         fileName: file.name,
-        sizeBytes: file.size
+        sizeBytes: file.size,
       });
       wx.hideLoading();
       wx.showToast({ title: "上传成功", icon: "success" });
@@ -199,7 +199,7 @@ Page<HomeworkData, HomeworkPageInstance>({
         title: "上传失败",
         content: errorMessage(error, "上传失败，请检查网络后重试。"),
         showCancel: false,
-        confirmText: "知道了"
+        confirmText: "知道了",
       });
     } finally {
       this.setData({ uploading: false });
@@ -217,9 +217,9 @@ Page<HomeworkData, HomeworkPageInstance>({
       content: `将同时删掉云存储里的《${record.originalName}》，删除后无法恢复，需要重新上传。确定删除？`,
       confirmText: "删除",
       confirmColor: "#b42318",
-      success: result => {
+      success: (result) => {
         if (result.confirm) void this.applyRemove(index);
-      }
+      },
     });
   },
 
@@ -238,14 +238,14 @@ Page<HomeworkData, HomeworkPageInstance>({
       wx.showToast({
         title: errorMessage(error, "删除失败，请稍后再试"),
         icon: "none",
-        duration: 3000
+        duration: 3000,
       });
     }
   },
 
   back() {
     wx.navigateBack({ delta: 1 });
-  }
+  },
 });
 
 /** 上传时间：ISO 字符串转「年-月-日 时:分」，解析不出来就原样显示。 */

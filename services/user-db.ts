@@ -39,17 +39,20 @@ export function createEmptyStats(): AnswerStats {
   return {
     rightNum: 0,
     wrongNum: 0,
-    totalNum: 0
+    totalNum: 0,
   };
 }
 
 export function createEmptyProgress(): AgentProgress {
   return {
-    topicDone: {}
+    topicDone: {},
   };
 }
 
-export async function getOrCreateUserProfile(wechatOpenId: string, agents: AgentAccessMap): Promise<UserProfile | null> {
+export async function getOrCreateUserProfile(
+  wechatOpenId: string,
+  agents: AgentAccessMap,
+): Promise<UserProfile | null> {
   if (!wechatOpenId || !canUseCloudDatabase()) return null;
 
   const exists = await getUserProfile(wechatOpenId);
@@ -57,11 +60,11 @@ export async function getOrCreateUserProfile(wechatOpenId: string, agents: Agent
     const updatedProfile = {
       ...exists,
       agents: { ...exists.agents, ...agents },
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     };
     await updateUserProfile(wechatOpenId, {
       agents: updatedProfile.agents,
-      updatedAt: updatedProfile.updatedAt
+      updatedAt: updatedProfile.updatedAt,
     });
     return updatedProfile;
   }
@@ -74,7 +77,7 @@ export async function getOrCreateUserProfile(wechatOpenId: string, agents: Agent
     stats: {},
     progress: {},
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   };
 
   await getCollection().add({ data: profile as unknown as Record<string, unknown> });
@@ -88,7 +91,7 @@ export async function saveQuizSnapshot(
     stats: AnswerStats;
     topicDone: Record<string, number>;
     wrongQuestions: WrongQuestionRecord[];
-  }
+  },
 ): Promise<void> {
   if (!wechatOpenId || !canUseCloudDatabase()) return;
 
@@ -97,21 +100,21 @@ export async function saveQuizSnapshot(
 
   const stats = {
     ...profile.stats,
-    [agent]: snapshot.stats
+    [agent]: snapshot.stats,
   };
   const progress = {
     ...profile.progress,
-    [agent]: { topicDone: snapshot.topicDone }
+    [agent]: { topicDone: snapshot.topicDone },
   };
   const wrongQuestions = profile.wrongQuestions
-    .filter(item => item.agent !== agent)
-    .concat(snapshot.wrongQuestions.map(item => ({ ...item, agent })));
+    .filter((item) => item.agent !== agent)
+    .concat(snapshot.wrongQuestions.map((item) => ({ ...item, agent })));
 
   await updateUserProfile(wechatOpenId, {
     stats,
     progress,
     wrongQuestions,
-    updatedAt: Date.now()
+    updatedAt: Date.now(),
   });
 }
 
@@ -124,20 +127,20 @@ export async function resetQuizSnapshot(wechatOpenId: string, agent: AgentKind):
   await updateUserProfile(wechatOpenId, {
     stats: {
       ...profile.stats,
-      [agent]: createEmptyStats()
+      [agent]: createEmptyStats(),
     },
     progress: {
       ...profile.progress,
-      [agent]: createEmptyProgress()
+      [agent]: createEmptyProgress(),
     },
-    wrongQuestions: profile.wrongQuestions.filter(item => item.agent !== agent),
-    updatedAt: Date.now()
+    wrongQuestions: profile.wrongQuestions.filter((item) => item.agent !== agent),
+    updatedAt: Date.now(),
   });
 }
 
 export function applyUserQuizSnapshot(
   profile: UserProfile | null,
-  agent: AgentKind
+  agent: AgentKind,
 ): {
   stats: AnswerStats;
   topicDone: Record<string, number>;
@@ -146,7 +149,7 @@ export function applyUserQuizSnapshot(
   return {
     stats: (profile && profile.stats[agent]) || createEmptyStats(),
     topicDone: (profile && profile.progress[agent] && profile.progress[agent].topicDone) || {},
-    wrongQuestions: profile ? profile.wrongQuestions.filter(item => item.agent === agent) : []
+    wrongQuestions: profile ? profile.wrongQuestions.filter((item) => item.agent === agent) : [],
   };
 }
 
@@ -155,18 +158,16 @@ function canUseCloudDatabase(): boolean {
 }
 
 async function getUserProfile(wechatOpenId: string): Promise<UserProfile | null> {
-  const result = await getCollection()
+  const result = (await getCollection()
     .where({ wechatOpenId })
     .limit(1)
-    .get() as CollectionResult<UserProfile>;
+    .get()) as CollectionResult<UserProfile>;
 
   return result.data[0] || null;
 }
 
 function updateUserProfile(wechatOpenId: string, data: Partial<UserProfile>): Promise<unknown> {
-  return getCollection()
-    .where({ wechatOpenId })
-    .update({ data });
+  return getCollection().where({ wechatOpenId }).update({ data });
 }
 
 function getCollection() {

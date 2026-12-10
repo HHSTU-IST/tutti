@@ -12,19 +12,23 @@ const { createMtimeJsonCache } = require("./mtime-json-cache.ts");
 const REPO_ACCOUNTS = path.join(__dirname, "../../data/accounts.json");
 const ACCOUNTS_PATH = process.env.TUTTI_ACCOUNTS_PATH || REPO_ACCOUNTS;
 const accountsCache = createMtimeJsonCache(() => ACCOUNTS_PATH, {
-  fallbackWhenMissing: { version: 1, users: [] }
+  fallbackWhenMissing: { version: 1, users: [] },
 });
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const PBKDF2_ITERATIONS = 120000;
 const SESSION_COOKIE = "sid";
-const COOKIE_SECURE = !(process.env.TUTTI_COOKIE_SECURE === "0" || String(process.env.TUTTI_COOKIE_SECURE).toLowerCase() === "false");
+const COOKIE_SECURE = !(
+  process.env.TUTTI_COOKIE_SECURE === "0" ||
+  String(process.env.TUTTI_COOKIE_SECURE).toLowerCase() === "false"
+);
 
 // 这两个口令曾经随 `data/accounts.json` 提交进仓库（03c6590 引入、2535eaf 删除，但 blob 仍在历史里，
 // 且已被实测还原）。所以它们不再是「默认密码」，而是「公开泄露的密码」：任何账号命中都要拒绝登录，
 // 只有本地演示可以显式放行（TUTTI_ALLOW_LEAKED_PASSWORDS=1）。新部署由 manage-accounts.ts 随机生成口令。
 const LEAKED_PASSWORDS = ["admin2026", "demo2026"];
-const ALLOW_LEAKED_PASSWORDS = process.env.TUTTI_ALLOW_LEAKED_PASSWORDS === "1"
-  || String(process.env.TUTTI_ALLOW_LEAKED_PASSWORDS || "").toLowerCase() === "true";
+const ALLOW_LEAKED_PASSWORDS =
+  process.env.TUTTI_ALLOW_LEAKED_PASSWORDS === "1" ||
+  String(process.env.TUTTI_ALLOW_LEAKED_PASSWORDS || "").toLowerCase() === "true";
 
 // 会话存储（TUTTI_SESSION_STORE）：
 // - file（默认）：一个会话一个 JSON 文件，落在运行数据目录的 sessions/ 下。
@@ -48,10 +52,12 @@ const sessionFileCache = new Map();
 const quizByToken = new Map();
 let fileStoreDisabled = false;
 let lastPurgeAt = 0;
-const VALID_COURSE_IDS = catalog.map(course => course.id);
+const VALID_COURSE_IDS = catalog.map((course) => course.id);
 
 function resolveSessionStore() {
-  const raw = String(process.env.TUTTI_SESSION_STORE || "").trim().toLowerCase();
+  const raw = String(process.env.TUTTI_SESSION_STORE || "")
+    .trim()
+    .toLowerCase();
   if (!raw) return "file";
   if (raw === "file" || raw === "memory") return raw;
   console.warn(`未知的 TUTTI_SESSION_STORE=${raw}，已按 file 处理（可选：file / memory）。`);
@@ -94,7 +100,9 @@ function writeAccounts(data) {
 }
 
 function findUser(username) {
-  return readAccounts().users.find(user => user.username === String(username || "").trim()) || null;
+  return (
+    readAccounts().users.find((user) => user.username === String(username || "").trim()) || null
+  );
 }
 
 function verifyPassword(user, password) {
@@ -117,7 +125,7 @@ function matchesHash(actualHex, expectedHex) {
 // 服务端始终以这道判定为准，前端即使改 JS 也拿不到未授权课程的题目。
 function resolveEntitlements(user) {
   if (user.role === "admin") return VALID_COURSE_IDS.slice();
-  return (user.courses || []).filter(id => VALID_COURSE_IDS.includes(id));
+  return (user.courses || []).filter((id) => VALID_COURSE_IDS.includes(id));
 }
 
 function publicUser(user) {
@@ -126,13 +134,13 @@ function publicUser(user) {
     username: user.username,
     role: user.role,
     unlocked,
-    isAdmin: user.role === "admin"
+    isAdmin: user.role === "admin",
   };
 }
 
 // 某个账号的口令是否命中公开泄露的那几个值。
 function isLeakedPassword(user) {
-  return LEAKED_PASSWORDS.some(candidate => verifyPassword(user, candidate));
+  return LEAKED_PASSWORDS.some((candidate) => verifyPassword(user, candidate));
 }
 
 // 登录热路径的异步版：逐个候选口令串行做异步 pbkdf2，不在事件循环里同步算。
@@ -146,13 +154,13 @@ async function isLeakedPasswordAsync(user) {
 // 上线自检：检出仍在用泄露口令的账号（不限用户名，只要口令命中就算）。
 function findUsersWithDefaultPassword() {
   return readAccounts()
-    .users.filter(user => isLeakedPassword(user))
-    .map(user => user.username);
+    .users.filter((user) => isLeakedPassword(user))
+    .map((user) => user.username);
 }
 
 // 吊销这些账号已有的会话：文件存储逐个删文件，内存存储逐个 delete。
 function revokeSessionsForUsernames(usernames) {
-  const targets = new Set(usernames.map(name => String(name || "").trim()));
+  const targets = new Set(usernames.map((name) => String(name || "").trim()));
   if (!targets.size) return 0;
 
   let revoked = 0;
@@ -173,18 +181,20 @@ function revokeSessionsForUsernames(usernames) {
     return revoked;
   }
 
-  names.filter(name => name.endsWith(".json")).forEach(name => {
-    const file = path.join(SESSION_DIR, name);
-    try {
-      const record = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (!record || !targets.has(String(record.username || ""))) return;
-      fs.rmSync(file, { force: true });
-      quizByToken.delete(path.basename(name, ".json"));
-      revoked += 1;
-    } catch (error) {
-      // 读不出来的会话文件交给过期清理，不在这里猜。
-    }
-  });
+  names
+    .filter((name) => name.endsWith(".json"))
+    .forEach((name) => {
+      const file = path.join(SESSION_DIR, name);
+      try {
+        const record = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (!record || !targets.has(String(record.username || ""))) return;
+        fs.rmSync(file, { force: true });
+        quizByToken.delete(path.basename(name, ".json"));
+        revoked += 1;
+      } catch (error) {
+        // 读不出来的会话文件交给过期清理，不在这里猜。
+      }
+    });
 
   return revoked;
 }
@@ -204,7 +214,7 @@ function toSession(token, record) {
     role: String(record.role || "user"),
     unlocked: Array.isArray(record.unlocked) ? record.unlocked.slice() : [],
     isAdmin: Boolean(record.isAdmin),
-    expiresAt: Number(record.expiresAt)
+    expiresAt: Number(record.expiresAt),
   };
 }
 
@@ -215,7 +225,7 @@ function toRecord(session) {
     role: session.role,
     unlocked: session.unlocked,
     isAdmin: session.isAdmin,
-    expiresAt: session.expiresAt
+    expiresAt: session.expiresAt,
   };
 }
 
@@ -294,17 +304,19 @@ function purgeExpiredSessionFiles(now) {
     return;
   }
 
-  names.filter(name => name.endsWith(".json")).forEach(name => {
-    const file = path.join(SESSION_DIR, name);
-    try {
-      const record = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (!record || Number(record.expiresAt) > now) return;
-    } catch (error) {
-      // 坏文件一并清掉。
-    }
-    sessionFileCache.delete(name.slice(0, -5));
-    fs.rmSync(file, { force: true });
-  });
+  names
+    .filter((name) => name.endsWith(".json"))
+    .forEach((name) => {
+      const file = path.join(SESSION_DIR, name);
+      try {
+        const record = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (!record || Number(record.expiresAt) > now) return;
+      } catch (error) {
+        // 坏文件一并清掉。
+      }
+      sessionFileCache.delete(name.slice(0, -5));
+      fs.rmSync(file, { force: true });
+    });
 }
 
 function createSession(user) {
@@ -318,7 +330,7 @@ function createSession(user) {
     role: user.role,
     unlocked: resolveEntitlements(user),
     isAdmin: user.role === "admin",
-    expiresAt: Date.now() + SESSION_TTL_MS
+    expiresAt: Date.now() + SESSION_TTL_MS,
   };
 
   if (useFileStore()) writeSessionFile(session);
@@ -356,7 +368,11 @@ function applyLiveEntitlements(session) {
 
   const unlocked = resolveEntitlements(user);
   const isAdmin = user.role === "admin";
-  if (user.role === session.role && isAdmin === session.isAdmin && sameCourseIds(unlocked, session.unlocked)) {
+  if (
+    user.role === session.role &&
+    isAdmin === session.isAdmin &&
+    sameCourseIds(unlocked, session.unlocked)
+  ) {
     return session;
   }
 
@@ -417,7 +433,7 @@ function sessionStoreInfo() {
     degraded: fileStoreDisabled,
     dir: SESSION_DIR,
     dataDir: DATA_DIR,
-    ttlMs: SESSION_TTL_MS
+    ttlMs: SESSION_TTL_MS,
   };
 }
 
@@ -425,7 +441,7 @@ function parseCookies(header) {
   const cookies = {};
   String(header || "")
     .split(";")
-    .forEach(part => {
+    .forEach((part) => {
       const index = part.indexOf("=");
       if (index === -1) return;
       // 畸形百分号编码（如 Cookie: sid=%ZZ）会让 decodeURIComponent 抛 URIError，
@@ -479,5 +495,5 @@ module.exports = {
   setSessionQuiz,
   verifyPassword,
   verifyPasswordAsync,
-  writeAccounts
+  writeAccounts,
 };

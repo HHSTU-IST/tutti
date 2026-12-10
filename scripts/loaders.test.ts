@@ -21,7 +21,7 @@ test("组卷链路直接 require TS 真源，不再经过自建加载器", () =>
   assert.match(entrySource, /createCourseGenerator\("ml"\)/);
   assert.doesNotMatch(entrySource, /function loadTopicBank\s*\(/);
 
-  ["load-ts-module.ts", "load-quiz-engine.ts", "load-upload-rules.ts"].forEach(name => {
+  ["load-ts-module.ts", "load-quiz-engine.ts", "load-upload-rules.ts"].forEach((name) => {
     assert.equal(fs.existsSync(path.join(__dirname, name)), false, `${name} 应已删除`);
   });
 });
@@ -47,20 +47,26 @@ test("loadTopicBank loads the ML bank and reuses cached data", () => {
 test("Node 侧直接 require 的每个 TS 模块都能求值出可用导出", () => {
   const courses = ["py", "al", "cv", "ml"];
 
-  courses.forEach(code => {
+  courses.forEach((code) => {
     const bank = loadTopicBank(code);
 
     assert.equal(typeof bank._config.title, "string", `${code} 题库缺 _config.title`);
     assert.ok(bank._config.topicOrder.length > 0, `${code} 题库缺 _config.topicOrder`);
   });
 
-  assert.deepEqual(Object.keys(access).sort(), [...courses].sort(), "data/access.ts 的课程键要能求出来");
+  assert.deepEqual(
+    Object.keys(access).sort(),
+    [...courses].sort(),
+    "data/access.ts 的课程键要能求出来",
+  );
 
-  ["getQuestions", "normalizeQuestion", "buildPracticeQueue", "upsertWrongQuestion"].forEach(fn => {
-    assert.equal(typeof quizEngine[fn], "function", `quiz-engine 缺 ${fn}`);
-  });
+  ["getQuestions", "normalizeQuestion", "buildPracticeQueue", "upsertWrongQuestion"].forEach(
+    (fn) => {
+      assert.equal(typeof quizEngine[fn], "function", `quiz-engine 缺 ${fn}`);
+    },
+  );
 
-  ["defaultUploadRules", "checkHomeworkFile", "describeUploadRules"].forEach(fn => {
+  ["defaultUploadRules", "checkHomeworkFile", "describeUploadRules"].forEach((fn) => {
     assert.equal(typeof uploadRules[fn], "function", `upload-rules 缺 ${fn}`);
   });
 });

@@ -6,12 +6,12 @@ const { buildCatalogFromRepo, summarize } = require("./catalog.ts");
 const TYPES = ["single", "judge", "fill"];
 const ALL_TOPICS = "__all__";
 
-const catalog = buildCatalogFromRepo().map(entry => {
+const catalog = buildCatalogFromRepo().map((entry) => {
   const { bank, ...course } = entry;
   return Object.assign(course, summarize(course.topics));
 });
 
-const courseMap = new Map(catalog.map(course => [course.id, course]));
+const courseMap = new Map(catalog.map((course) => [course.id, course]));
 const bankCache = new Map();
 
 function getCourse(courseId) {
@@ -31,7 +31,7 @@ function getBank(courseId) {
 function resolveTopicName(courseId, topicKey) {
   const course = getCourse(courseId);
   if (!course) return topicKey;
-  const topic = (course as any).topics.find(item => item.key === topicKey);
+  const topic = (course as any).topics.find((item) => item.key === topicKey);
   return topic ? topic.name : topicKey;
 }
 
@@ -42,11 +42,12 @@ function getEngine() {
 function collectPool(courseId, topicKey, types) {
   const bank = getBank(courseId);
   const course = getCourse(courseId);
-  const topicKeys = topicKey === ALL_TOPICS ? (course as any).topics.map((topic: any) => topic.key) : [topicKey];
+  const topicKeys =
+    topicKey === ALL_TOPICS ? (course as any).topics.map((topic: any) => topic.key) : [topicKey];
   const pool = [];
 
-  topicKeys.forEach(key => {
-    types.forEach(type => {
+  topicKeys.forEach((key) => {
+    types.forEach((type) => {
       ((bank[key] && bank[key][type]) || []).forEach((question, index) => {
         pool.push({ question, qid: `${key}:${type}:${index}`, type, topicKey: key });
       });
@@ -61,19 +62,19 @@ function createQuiz(courseId, topicKey, count, types) {
   const course = getCourse(courseId);
   if (!course) return null;
 
-  const useTypes = (types && types.length ? types : TYPES).filter(type => TYPES.includes(type));
+  const useTypes = (types && types.length ? types : TYPES).filter((type) => TYPES.includes(type));
   const pool = collectPool(courseId, topicKey, useTypes);
   if (!pool.length) return null;
 
   const engine = getEngine();
   const picked = engine.pickRandomMany(pool, Math.max(1, Math.min(count, pool.length)));
 
-  const items = picked.map(entry => {
+  const items = picked.map((entry) => {
     const normalized = engine.normalizeQuestion(
       entry.question,
       entry.type,
       resolveTopicName(courseId, entry.topicKey),
-      entry.topicKey
+      entry.topicKey,
     );
 
     return {
@@ -83,9 +84,9 @@ function createQuiz(courseId, topicKey, count, types) {
       topicName: normalized.topicName,
       difficulty: normalized.difficulty || "",
       question: engine.getQuestionText(normalized, entry.type),
-      options: normalized.options.map(option => ({ value: option.value, text: option.text })),
+      options: normalized.options.map((option) => ({ value: option.value, text: option.text })),
       correctAnswer: normalized.correctAnswer,
-      explain: entry.question.explain || entry.question.explanation || ""
+      explain: entry.question.explain || entry.question.explanation || "",
     };
   });
 
@@ -100,12 +101,15 @@ function toClientQuestion(item) {
     topicName: item.topicName,
     difficulty: item.difficulty,
     question: item.question,
-    options: item.options
+    options: item.options,
   };
 }
 
 function normalizeText(value) {
-  return String(value || "").trim().replace(/\s+/g, "").toLowerCase();
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, "")
+    .toLowerCase();
 }
 
 // 判题在服务端完成：填空比对文本，单选/判断比对选项值。
@@ -115,15 +119,18 @@ function gradeAnswer(item, submitted) {
     return {
       correct: normalizeText(submitted) === normalizeText(expected),
       correctText: expected,
-      correctValue: ""
+      correctValue: "",
     };
   }
 
-  const matched = item.options.find(option => option.value === item.correctAnswer);
+  const matched = item.options.find((option) => option.value === item.correctAnswer);
   return {
-    correct: String(submitted || "").trim().toUpperCase() === item.correctAnswer,
+    correct:
+      String(submitted || "")
+        .trim()
+        .toUpperCase() === item.correctAnswer,
     correctText: matched ? `${matched.value}. ${matched.text}` : item.correctAnswer,
-    correctValue: item.correctAnswer
+    correctValue: item.correctAnswer,
   };
 }
 
@@ -134,5 +141,5 @@ module.exports = {
   createQuiz,
   getCourse,
   gradeAnswer,
-  toClientQuestion
+  toClientQuestion,
 };

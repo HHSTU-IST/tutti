@@ -45,13 +45,42 @@ const MATRIX_DELIMITERS = {
 const SCRIPT_TOKEN_PATTERN = /([A-Za-z]+)_([A-Za-z0-9]+)|([A-Za-z0-9()]+)\^([A-Za-z0-9]+)/g;
 
 const PPR_CHILD_ORDER = [
-  "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl",
-  "numPr", "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens",
-  "kinsoku", "wordWrap", "overflowPunct", "topLinePunct", "autoSpaceDE",
-  "autoSpaceDN", "bidi", "adjustRightInd", "snapToGrid", "spacing", "ind",
-  "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc", "textDirection",
-  "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr",
-  "sectPr", "pPrChange",
+  "pStyle",
+  "keepNext",
+  "keepLines",
+  "pageBreakBefore",
+  "framePr",
+  "widowControl",
+  "numPr",
+  "suppressLineNumbers",
+  "pBdr",
+  "shd",
+  "tabs",
+  "suppressAutoHyphens",
+  "kinsoku",
+  "wordWrap",
+  "overflowPunct",
+  "topLinePunct",
+  "autoSpaceDE",
+  "autoSpaceDN",
+  "bidi",
+  "adjustRightInd",
+  "snapToGrid",
+  "spacing",
+  "ind",
+  "contextualSpacing",
+  "mirrorIndents",
+  "suppressOverlap",
+  "jc",
+  "textDirection",
+  "textAlignment",
+  "textboxTightWrap",
+  "outlineLvl",
+  "divId",
+  "cnfStyle",
+  "rPr",
+  "sectPr",
+  "pPrChange",
 ];
 
 let EXPORT_CONFIG = loadExportConfig();
@@ -175,9 +204,7 @@ function parseXml(text, label) {
 function serializeXml(doc) {
   // xmldom keeps the original declaration node on parsed documents; strip it
   // before emitting one canonical declaration, otherwise Word sees two.
-  const body = new XMLSerializer()
-    .serializeToString(doc)
-    .replace(/^\s*<\?xml[^?]*\?>\s*/, "");
+  const body = new XMLSerializer().serializeToString(doc).replace(/^\s*<\?xml[^?]*\?>\s*/, "");
   return `<?xml version='1.0' encoding='utf-8'?>\n${body}`;
 }
 
@@ -247,7 +274,10 @@ function headingLevelFromStyle(styleId) {
 
 function setFont(rpr, fontCfg, bold = false) {
   let rfonts = findChildW(rpr, "rFonts");
-  if (!rfonts) { rfonts = createW(rpr.ownerDocument, "rFonts"); rpr.appendChild(rfonts); }
+  if (!rfonts) {
+    rfonts = createW(rpr.ownerDocument, "rFonts");
+    rpr.appendChild(rfonts);
+  }
   setWAttr(rfonts, "ascii", fontCfg.latin);
   setWAttr(rfonts, "hAnsi", fontCfg.latin);
   setWAttr(rfonts, "cs", fontCfg.latin);
@@ -255,15 +285,24 @@ function setFont(rpr, fontCfg, bold = false) {
   setWAttr(rfonts, "hint", "eastAsia");
 
   let sz = findChildW(rpr, "sz");
-  if (!sz) { sz = createW(rpr.ownerDocument, "sz"); rpr.appendChild(sz); }
+  if (!sz) {
+    sz = createW(rpr.ownerDocument, "sz");
+    rpr.appendChild(sz);
+  }
   setWAttr(sz, "val", fontCfg.sizeHalfPoints);
 
   let szcs = findChildW(rpr, "szCs");
-  if (!szcs) { szcs = createW(rpr.ownerDocument, "szCs"); rpr.appendChild(szcs); }
+  if (!szcs) {
+    szcs = createW(rpr.ownerDocument, "szCs");
+    rpr.appendChild(szcs);
+  }
   setWAttr(szcs, "val", fontCfg.sizeHalfPoints);
 
   let lang = findChildW(rpr, "lang");
-  if (!lang) { lang = createW(rpr.ownerDocument, "lang"); rpr.appendChild(lang); }
+  if (!lang) {
+    lang = createW(rpr.ownerDocument, "lang");
+    rpr.appendChild(lang);
+  }
   setWAttr(lang, "eastAsia", "zh-CN");
 
   const existingBold = findChildW(rpr, "b");
@@ -278,7 +317,10 @@ function setFont(rpr, fontCfg, bold = false) {
 
 function setColor(rpr, value = "000000") {
   let color = findChildW(rpr, "color");
-  if (!color) { color = createW(rpr.ownerDocument, "color"); rpr.appendChild(color); }
+  if (!color) {
+    color = createW(rpr.ownerDocument, "color");
+    rpr.appendChild(color);
+  }
   setWAttr(color, "val", value);
   for (const themeAttr of ["themeColor", "themeShade", "themeTint"]) {
     if (hasWAttr(color, themeAttr)) removeWAttr(color, themeAttr);
@@ -287,13 +329,19 @@ function setColor(rpr, value = "000000") {
 
 function ensurePpr(parent) {
   let ppr = findChildW(parent, "pPr");
-  if (!ppr) { ppr = createW(parent.ownerDocument, "pPr"); parent.appendChild(ppr); }
+  if (!ppr) {
+    ppr = createW(parent.ownerDocument, "pPr");
+    parent.appendChild(ppr);
+  }
   return ppr;
 }
 
 function ensureRpr(parent) {
   let rpr = findChildW(parent, "rPr");
-  if (!rpr) { rpr = createW(parent.ownerDocument, "rPr"); parent.appendChild(rpr); }
+  if (!rpr) {
+    rpr = createW(parent.ownerDocument, "rPr");
+    parent.appendChild(rpr);
+  }
   return rpr;
 }
 
@@ -313,7 +361,10 @@ function normalizePprOrder(ppr) {
 
 function setSpacing(ppr, { before = 0, after = 0, line = 240, lineRule = "auto" } = {}) {
   let spacing = findChildW(ppr, "spacing");
-  if (!spacing) { spacing = createW(ppr.ownerDocument, "spacing"); ppr.appendChild(spacing); }
+  if (!spacing) {
+    spacing = createW(ppr.ownerDocument, "spacing");
+    ppr.appendChild(spacing);
+  }
   setWAttr(spacing, "before", before);
   setWAttr(spacing, "after", after);
   setWAttr(spacing, "line", line);
@@ -329,13 +380,19 @@ function spacingKwargs(cfg) {
 
 function setAlignment(ppr, value) {
   let jc = findChildW(ppr, "jc");
-  if (!jc) { jc = createW(ppr.ownerDocument, "jc"); ppr.appendChild(jc); }
+  if (!jc) {
+    jc = createW(ppr.ownerDocument, "jc");
+    ppr.appendChild(jc);
+  }
   setWAttr(jc, "val", value);
 }
 
 function setIndent(ppr, { left = 0, firstLine = 0, hanging = 0, firstLineChars }: any = {}) {
   let ind = findChildW(ppr, "ind");
-  if (!ind) { ind = createW(ppr.ownerDocument, "ind"); ppr.appendChild(ind); }
+  if (!ind) {
+    ind = createW(ppr.ownerDocument, "ind");
+    ppr.appendChild(ind);
+  }
   setWAttr(ind, "left", left);
   setWAttr(ind, "firstLine", firstLine);
   setWAttr(ind, "hanging", hanging);
@@ -353,25 +410,37 @@ function dropListNumbering(ppr) {
 
 function setTableAlignment(table, value) {
   let tblPr = findChildW(table, "tblPr");
-  if (!tblPr) { tblPr = createW(table.ownerDocument, "tblPr"); table.appendChild(tblPr); }
+  if (!tblPr) {
+    tblPr = createW(table.ownerDocument, "tblPr");
+    table.appendChild(tblPr);
+  }
   let jc = findChildW(tblPr, "jc");
-  if (!jc) { jc = createW(table.ownerDocument, "jc"); tblPr.appendChild(jc); }
+  if (!jc) {
+    jc = createW(table.ownerDocument, "jc");
+    tblPr.appendChild(jc);
+  }
   setWAttr(jc, "val", value);
 }
 
 function setTableBorders(table, style) {
   let tblPr = findChildW(table, "tblPr");
-  if (!tblPr) { tblPr = createW(table.ownerDocument, "tblPr"); table.appendChild(tblPr); }
+  if (!tblPr) {
+    tblPr = createW(table.ownerDocument, "tblPr");
+    table.appendChild(tblPr);
+  }
   let tblBorders = findChildW(tblPr, "tblBorders");
   if (!tblBorders) {
     tblBorders = createW(table.ownerDocument, "tblBorders");
     tblPr.appendChild(tblBorders);
   }
-  const borderVal = String(style).toLowerCase() === "none" || String(style).toLowerCase() === "nil"
-    ? "nil" : style;
+  const borderVal =
+    String(style).toLowerCase() === "none" || String(style).toLowerCase() === "nil" ? "nil" : style;
   for (const side of ["top", "left", "bottom", "right", "insideH", "insideV"]) {
     let border = findChildW(tblBorders, side);
-    if (!border) { border = createW(table.ownerDocument, side); tblBorders.appendChild(border); }
+    if (!border) {
+      border = createW(table.ownerDocument, side);
+      tblBorders.appendChild(border);
+    }
     setWAttr(border, "val", borderVal);
     setWAttr(border, "sz", "8");
     setWAttr(border, "space", "0");
@@ -380,7 +449,10 @@ function setTableBorders(table, style) {
   if (borderVal === "nil") {
     for (const cell of findAllDeepW(table, "tc")) {
       let tcPr = findChildW(cell, "tcPr");
-      if (!tcPr) { tcPr = createW(cell.ownerDocument, "tcPr"); cell.appendChild(tcPr); }
+      if (!tcPr) {
+        tcPr = createW(cell.ownerDocument, "tcPr");
+        cell.appendChild(tcPr);
+      }
       let tcBorders = findChildW(tcPr, "tcBorders");
       if (!tcBorders) {
         tcBorders = createW(cell.ownerDocument, "tcBorders");
@@ -388,7 +460,10 @@ function setTableBorders(table, style) {
       }
       for (const side of ["top", "left", "bottom", "right"]) {
         let border = findChildW(tcBorders, side);
-        if (!border) { border = createW(cell.ownerDocument, side); tcBorders.appendChild(border); }
+        if (!border) {
+          border = createW(cell.ownerDocument, side);
+          tcBorders.appendChild(border);
+        }
         setWAttr(border, "val", "nil");
       }
     }
@@ -402,7 +477,10 @@ function applyTextFormat(parent, fontCfg) {
 }
 
 function applyParagraphFormat(
-  parent, fontCfg, spacingCfg, { alignment = null, indentCfg = null, before = null, after = null } = {},
+  parent,
+  fontCfg,
+  spacingCfg,
+  { alignment = null, indentCfg = null, before = null, after = null } = {},
 ) {
   const ppr = ensurePpr(parent);
   setSpacing(ppr, {
@@ -458,7 +536,10 @@ function appendTextRun(paragraph, text, fontCfg) {
 function setVerticalAlign(run, value) {
   const rpr = ensureRpr(run);
   let vertAlign = findChildW(rpr, "vertAlign");
-  if (!vertAlign) { vertAlign = createW(run.ownerDocument, "vertAlign"); rpr.appendChild(vertAlign); }
+  if (!vertAlign) {
+    vertAlign = createW(run.ownerDocument, "vertAlign");
+    rpr.appendChild(vertAlign);
+  }
   setWAttr(vertAlign, "val", value);
 }
 
@@ -513,8 +594,11 @@ function parseOptionSegments(text) {
   if (!matches.length || (matches[0] as RegExpExecArray).index !== 0) return null;
   const segments = [];
   for (let index = 0; index < matches.length; index += 1) {
-    const nextStart = index + 1 < matches.length ? (matches[index + 1] as RegExpExecArray).index : text.length;
-    const optionText = text.slice((matches[index] as RegExpExecArray).index + matches[index][0].length, nextStart).trim();
+    const nextStart =
+      index + 1 < matches.length ? (matches[index + 1] as RegExpExecArray).index : text.length;
+    const optionText = text
+      .slice((matches[index] as RegExpExecArray).index + matches[index][0].length, nextStart)
+      .trim();
     if (!optionText) return null;
     segments.push([matches[index][1], optionText]);
   }
@@ -534,9 +618,9 @@ function isQuestionSectionTitle(text) {
 function isSectionHeading(styleId, text, sectionLevel) {
   const level = headingLevelFromStyle(styleId);
   return (
-    styleId === headingStyleId(sectionLevel)
-    || /^(注意事项|[一二三四五六七八九十]+、)/.test(text)
-    || (level !== null && level > sectionLevel)
+    styleId === headingStyleId(sectionLevel) ||
+    /^(注意事项|[一二三四五六七八九十]+、)/.test(text) ||
+    (level !== null && level > sectionLevel)
   );
 }
 
@@ -594,7 +678,8 @@ function rebuildOptionParagraph(paragraph, text, fontCfg) {
   for (let index = 0; index < segments.length; index += 1) {
     const [label, optionText] = segments[index];
     const merged = formatOption(label, optionText);
-    if (!appendScriptedTextRuns(paragraph, merged, fontCfg)) appendTextRun(paragraph, merged, fontCfg);
+    if (!appendScriptedTextRuns(paragraph, merged, fontCfg))
+      appendTextRun(paragraph, merged, fontCfg);
     if (index < segments.length - 1) {
       appendTabRun(paragraph, fontCfg);
       appendTabRun(paragraph, fontCfg);
@@ -610,18 +695,19 @@ function rebuildOptionParagraph(paragraph, text, fontCfg) {
 function eastAsianWidth(ch) {
   const cp = ch.codePointAt(0);
   const wide =
-    (cp >= 0x1100 && cp <= 0x115F)
-    || cp === 0x2329 || cp === 0x232A
-    || (cp >= 0x2E80 && cp <= 0xA4CF && cp !== 0x303F)
-    || (cp >= 0xAC00 && cp <= 0xD7A3)
-    || (cp >= 0xF900 && cp <= 0xFAFF)
-    || (cp >= 0xFE10 && cp <= 0xFE19)
-    || (cp >= 0xFE30 && cp <= 0xFE6F)
-    || (cp >= 0xFF00 && cp <= 0xFF60)
-    || (cp >= 0xFFE0 && cp <= 0xFFE6)
-    || (cp >= 0x20000 && cp <= 0x2FFFD)
-    || (cp >= 0x30000 && cp <= 0x3FFFD);
-  return wide ? "W" : (cp >= 0xFF01 && cp <= 0xFF60 ? "F" : "Na");
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    cp === 0x2329 ||
+    cp === 0x232a ||
+    (cp >= 0x2e80 && cp <= 0xa4cf && cp !== 0x303f) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe10 && cp <= 0xfe19) ||
+    (cp >= 0xfe30 && cp <= 0xfe6f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x20000 && cp <= 0x2fffd) ||
+    (cp >= 0x30000 && cp <= 0x3fffd);
+  return wide ? "W" : cp >= 0xff01 && cp <= 0xff60 ? "F" : "Na";
 }
 
 function estimateTextWidth(text, safety = OPTION_WIDTH_SAFETY) {
@@ -644,9 +730,8 @@ function columnShares(columns, firstShare) {
 function buildOptionLayout(groups) {
   const layoutCfg = EXPORT_CONFIG.optionLayout;
   const documentCfg = EXPORT_CONFIG.document;
-  let contentWidth = documentCfg.pageSize.width
-    - documentCfg.margins.left
-    - documentCfg.margins.right;
+  let contentWidth =
+    documentCfg.pageSize.width - documentCfg.margins.left - documentCfg.margins.right;
   const indent = Number(layoutCfg.indentTwips || 0);
   contentWidth -= indent;
   const cellMargin = Number(layoutCfg.cellMarginTwips);
@@ -677,32 +762,46 @@ function buildOptionLayout(groups) {
   const fixedSize = Number(layoutCfg.fontSizeHalfPoints || 0);
   let size = fixedSize || bodySize;
   if (allowWrap) {
-    const widths = columnShares(columns, 1.0 / columns).map((share) => Math.floor(contentWidth * share));
+    const widths = columnShares(columns, 1.0 / columns).map((share) =>
+      Math.floor(contentWidth * share),
+    );
     widths[widths.length - 1] += contentWidth - widths.reduce((a, b) => a + b, 0);
     return {
-      columns, cellMargin, contentWidth, widths,
-      font: { ...bodyFont, sizeHalfPoints: size }, indent, lineTwips,
+      columns,
+      cellMargin,
+      contentWidth,
+      widths,
+      font: { ...bodyFont, sizeHalfPoints: size },
+      indent,
+      lineTwips,
     };
   }
 
-  while (!fixedSize && size > minSize
-    && requiredWidths(units, size).reduce((a, b) => a + b, 0) > contentWidth) {
+  while (
+    !fixedSize &&
+    size > minSize &&
+    requiredWidths(units, size).reduce((a, b) => a + b, 0) > contentWidth
+  ) {
     size -= 2;
   }
   if (requiredWidths(units, size).reduce((a, b) => a + b, 0) > contentWidth) {
     columns = 1;
     units = slotUnits(columns);
     size = fixedSize || bodySize;
-    while (!fixedSize && size > minSize
-      && requiredWidths(units, size).reduce((a, b) => a + b, 0) > contentWidth) {
+    while (
+      !fixedSize &&
+      size > minSize &&
+      requiredWidths(units, size).reduce((a, b) => a + b, 0) > contentWidth
+    ) {
       size -= 2;
     }
   }
 
   const required = requiredWidths(units, size);
   const totalRequired = required.reduce((a, b) => a + b, 0);
-  const requestedShare = Number(layoutCfg.firstColumnShare !== undefined
-    ? layoutCfg.firstColumnShare : 1.0 / columns);
+  const requestedShare = Number(
+    layoutCfg.firstColumnShare !== undefined ? layoutCfg.firstColumnShare : 1.0 / columns,
+  );
   const fits = (firstShare) => {
     const caps = columnShares(columns, firstShare).map((share) => contentWidth * share);
     return required.every((need, index) => need <= caps[index]);
@@ -722,14 +821,20 @@ function buildOptionLayout(groups) {
     widths = columnShares(columns, low).map((share) => Math.floor(contentWidth * share));
   } else {
     const spare = Math.max(contentWidth - totalRequired, 0);
-    widths = columnShares(columns, requestedShare)
-      .map((share, index) => Math.floor(required[index] + spare * share));
+    widths = columnShares(columns, requestedShare).map((share, index) =>
+      Math.floor(required[index] + spare * share),
+    );
   }
   widths[widths.length - 1] += contentWidth - widths.reduce((a, b) => a + b, 0);
 
   return {
-    columns, cellMargin, contentWidth, widths,
-    font: { ...bodyFont, sizeHalfPoints: size }, indent, lineTwips,
+    columns,
+    cellMargin,
+    contentWidth,
+    widths,
+    font: { ...bodyFont, sizeHalfPoints: size },
+    indent,
+    lineTwips,
   };
 }
 
@@ -738,7 +843,8 @@ function optionOverflow(segments, layout) {
   if (columns <= 1) return false;
   const emTwips = Number(layout.font.sizeHalfPoints) * 10;
   return segments.some(([label, optionText], index) => {
-    const need = estimateTextWidth(formatOption(label, optionText), OPTION_WRAP_TOLERANCE) * emTwips;
+    const need =
+      estimateTextWidth(formatOption(label, optionText), OPTION_WRAP_TOLERANCE) * emTwips;
     return need > layout.widths[index % columns] - 2 * layout.cellMargin;
   });
 }
@@ -747,7 +853,14 @@ function singleColumnLayout(layout) {
   return { ...layout, columns: 1, widths: [Math.floor(layout.contentWidth)] };
 }
 
-function buildOptionCell(doc, label, optionText, width, layout, { gridSpan = 1, keepWithNext = false } = {}) {
+function buildOptionCell(
+  doc,
+  label,
+  optionText,
+  width,
+  layout,
+  { gridSpan = 1, keepWithNext = false } = {},
+) {
   const cell = createW(doc, "tc");
   const tcPr = createW(doc, "tcPr");
   cell.appendChild(tcPr);
@@ -793,7 +906,8 @@ function buildOptionCell(doc, label, optionText, width, layout, { gridSpan = 1, 
   setAlignment(ppr, "left");
 
   const text = formatOption(label, optionText);
-  if (!appendScriptedTextRuns(paragraph, text, layout.font)) appendTextRun(paragraph, text, layout.font);
+  if (!appendScriptedTextRuns(paragraph, text, layout.font))
+    appendTextRun(paragraph, text, layout.font);
   return cell;
 }
 
@@ -808,7 +922,11 @@ function buildOptionTable(doc, segments, layout) {
 
   const tblW = createW(doc, "tblW");
   setWAttr(tblW, "type", "dxa");
-  setWAttr(tblW, "w", widths.reduce((a, b) => a + b, 0));
+  setWAttr(
+    tblW,
+    "w",
+    widths.reduce((a, b) => a + b, 0),
+  );
   tblPr.appendChild(tblW);
 
   const indent = Number(layout.indent || 0);
@@ -835,7 +953,12 @@ function buildOptionTable(doc, segments, layout) {
 
   const tblCellMar = createW(doc, "tblCellMar");
   tblPr.appendChild(tblCellMar);
-  for (const [side, value] of [["top", 0], ["left", cellMargin], ["bottom", 0], ["right", cellMargin]]) {
+  for (const [side, value] of [
+    ["top", 0],
+    ["left", cellMargin],
+    ["bottom", 0],
+    ["right", cellMargin],
+  ]) {
     const node = createW(doc, side);
     setWAttr(node, "w", value);
     setWAttr(node, "type", "dxa");
@@ -864,14 +987,19 @@ function buildOptionTable(doc, segments, layout) {
 
     if (rowSegments.length === 1 && columns > 1) {
       const [label, optionText] = rowSegments[0];
-      row.appendChild(buildOptionCell(doc, label, optionText, contentWidth, layout, {
-        gridSpan: columns, keepWithNext,
-      }));
+      row.appendChild(
+        buildOptionCell(doc, label, optionText, contentWidth, layout, {
+          gridSpan: columns,
+          keepWithNext,
+        }),
+      );
       continue;
     }
     for (let slot = 0; slot < rowSegments.length; slot += 1) {
       const [label, optionText] = rowSegments[slot];
-      row.appendChild(buildOptionCell(doc, label, optionText, widths[slot], layout, { keepWithNext }));
+      row.appendChild(
+        buildOptionCell(doc, label, optionText, widths[slot], layout, { keepWithNext }),
+      );
     }
   }
   return table;
@@ -928,7 +1056,8 @@ function patchContentTypes(text) {
   const doc = parseXml(text, "[Content_Types].xml");
   const root = doc.documentElement;
   const footerPart = "/word/footer1.xml";
-  if (findAll(root, CT_NS, "Override").some((el) => getPlainAttr(el, "PartName") === footerPart)) return text;
+  if (findAll(root, CT_NS, "Override").some((el) => getPlainAttr(el, "PartName") === footerPart))
+    return text;
   const override = createNs(doc, CT_NS, "Override");
   setPlainAttr(override, "PartName", footerPart);
   setPlainAttr(
@@ -944,10 +1073,10 @@ function patchDocumentRelationships(text) {
   const doc = parseXml(text, "document.xml.rels");
   const root = doc.documentElement;
   const footerTarget = "footer1.xml";
-  const footerType =
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
+  const footerType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
   const existing = findAll(root, PKG_REL_NS, "Relationship").find(
-    (rel) => getPlainAttr(rel, "Type") === footerType && getPlainAttr(rel, "Target") === footerTarget,
+    (rel) =>
+      getPlainAttr(rel, "Type") === footerType && getPlainAttr(rel, "Target") === footerTarget,
   );
   if (existing) {
     const id = getPlainAttr(existing, "Id");
@@ -1004,7 +1133,10 @@ function patchChoiceQuestions(body) {
     const child = children[index];
     if (!(child.namespaceURI === W_NS && child.localName === "p")) continue;
     const following = children[index + 1];
-    if (!(following.namespaceURI === W_NS && following.localName === "tbl") || !isOptionTable(following)) {
+    if (
+      !(following.namespaceURI === W_NS && following.localName === "tbl") ||
+      !isOptionTable(following)
+    ) {
       continue;
     }
     setKeepWithNext(child);
@@ -1038,8 +1170,14 @@ function materializeQuestionNumbers(body) {
   for (const child of childElements(body)) {
     if (!(child.namespaceURI === W_NS && child.localName === "p")) continue;
     const text = paragraphText(child);
-    if (text === "注意事项") { inQuestionSection = false; continue; }
-    if (isQuestionSectionTitle(text)) { inQuestionSection = true; continue; }
+    if (text === "注意事项") {
+      inQuestionSection = false;
+      continue;
+    }
+    if (isQuestionSectionTitle(text)) {
+      inQuestionSection = true;
+      continue;
+    }
     const ppr = ensurePpr(child);
     const numPr = findChildW(ppr, "numPr");
     if (!numPr || !inQuestionSection) continue;
@@ -1053,9 +1191,10 @@ function materializeQuestionNumbers(body) {
 function removeEmptyParagraphs(body) {
   for (const paragraph of findAll(body, W_NS, "p")) {
     const text = paragraphText(paragraph);
-    const hasContent = findAllDeepW(paragraph, "drawing").length > 0
-      || findAllDeepW(paragraph, "object").length > 0
-      || findAllDeepW(paragraph, "tbl").length > 0;
+    const hasContent =
+      findAllDeepW(paragraph, "drawing").length > 0 ||
+      findAllDeepW(paragraph, "object").length > 0 ||
+      findAllDeepW(paragraph, "tbl").length > 0;
     if (!text && !hasContent) body.removeChild(paragraph);
   }
 }
@@ -1125,16 +1264,25 @@ function patchDocument(text, footerRelId) {
   if (!body) throw new Error("DOCX document body not found");
 
   let sectPr = findChildW(body, "sectPr");
-  if (!sectPr) { sectPr = createW(doc, "sectPr"); body.appendChild(sectPr); }
+  if (!sectPr) {
+    sectPr = createW(doc, "sectPr");
+    body.appendChild(sectPr);
+  }
 
   let pgSz = findChildW(sectPr, "pgSz");
-  if (!pgSz) { pgSz = createW(doc, "pgSz"); sectPr.appendChild(pgSz); }
+  if (!pgSz) {
+    pgSz = createW(doc, "pgSz");
+    sectPr.appendChild(pgSz);
+  }
   const pageSize = EXPORT_CONFIG.document.pageSize;
   setWAttr(pgSz, "w", pageSize.width);
   setWAttr(pgSz, "h", pageSize.height);
 
   let pgMar = findChildW(sectPr, "pgMar");
-  if (!pgMar) { pgMar = createW(doc, "pgMar"); sectPr.appendChild(pgMar); }
+  if (!pgMar) {
+    pgMar = createW(doc, "pgMar");
+    sectPr.appendChild(pgMar);
+  }
   for (const [attr, value] of Object.entries(EXPORT_CONFIG.document.margins)) {
     setWAttr(pgMar, attr, value);
   }
@@ -1142,14 +1290,20 @@ function patchDocument(text, footerRelId) {
   const docGridCfg = EXPORT_CONFIG.document.docGrid;
   if (docGridCfg) {
     let docGrid = findChildW(sectPr, "docGrid");
-    if (!docGrid) { docGrid = createW(doc, "docGrid"); sectPr.appendChild(docGrid); }
+    if (!docGrid) {
+      docGrid = createW(doc, "docGrid");
+      sectPr.appendChild(docGrid);
+    }
     for (const [attr, value] of Object.entries(docGridCfg)) setWAttr(docGrid, attr, value);
   }
 
   let footerRef = findAllW(sectPr, "footerReference").find(
     (ref) => getWAttr(ref, "type") === "default",
   );
-  if (!footerRef) { footerRef = createW(doc, "footerReference"); sectPr.appendChild(footerRef); }
+  if (!footerRef) {
+    footerRef = createW(doc, "footerReference");
+    sectPr.appendChild(footerRef);
+  }
   setWAttr(footerRef, "type", "default");
   setRAttr(footerRef, "id", footerRelId);
 
@@ -1158,7 +1312,10 @@ function patchDocument(text, footerRelId) {
     sectPr.insertBefore(ref, sectPr.firstChild);
   }
   const grid = findChildW(sectPr, "docGrid");
-  if (grid) { sectPr.removeChild(grid); sectPr.appendChild(grid); }
+  if (grid) {
+    sectPr.removeChild(grid);
+    sectPr.appendChild(grid);
+  }
 
   removeEmptyParagraphs(body);
   materializeQuestionNumbers(body);
@@ -1184,9 +1341,7 @@ function patchDocument(text, footerRelId) {
     } else if (inNotice) {
       noticeIndex += 1;
     }
-    heading1Index = patchParagraph(
-      paragraph, heading1Index, inNotice, inNotice ? noticeIndex : 0,
-    );
+    heading1Index = patchParagraph(paragraph, heading1Index, inNotice, inNotice ? noticeIndex : 0);
   }
 
   patchChoiceQuestions(body);
@@ -1277,10 +1432,7 @@ function normalizeQuestionNumbering(text) {
 }
 
 function normalizeMathMarkdown(text) {
-  let out = text.replace(
-    INLINE_MATH_PUNCT_PATTERN,
-    (_match, math, punct) => `$${math}$ ${punct}`,
-  );
+  let out = text.replace(INLINE_MATH_PUNCT_PATTERN, (_match, math, punct) => `$${math}$ ${punct}`);
   for (const [source, target] of Object.entries(LATEX_REPLACEMENTS.normalizeMathMarkdown)) {
     out = out.split(source).join(target);
   }
@@ -1291,8 +1443,16 @@ function matrixToReadableText(expr) {
   return expr.replace(MATRIX_ENV_PATTERN, (_match, env, body) => {
     const key = env.replace(/matrix$/, "");
     const [left, right] = MATRIX_DELIMITERS[key] || MATRIX_DELIMITERS[""];
-    const rows = body.split(/\\\\/).map((row) => row.trim()).filter(Boolean);
-    const cells = rows.map((row) => row.split("&").map((cell) => cell.trim()).join(", "));
+    const rows = body
+      .split(/\\\\/)
+      .map((row) => row.trim())
+      .filter(Boolean);
+    const cells = rows.map((row) =>
+      row
+        .split("&")
+        .map((cell) => cell.trim())
+        .join(", "),
+    );
     return `${left}${cells.join("; ")}${right}`;
   });
 }
@@ -1312,9 +1472,8 @@ function latexInlineToReadableText(expr) {
 }
 
 function replaceInlineMathWithReadableText(text) {
-  const converted = text.replace(
-    INLINE_MATH_PATTERN,
-    (_match, expr) => latexInlineToReadableText(expr),
+  const converted = text.replace(INLINE_MATH_PATTERN, (_match, expr) =>
+    latexInlineToReadableText(expr),
   );
   return converted.replace(/[ \t]+([，。；：、）])/g, "$1");
 }
@@ -1343,7 +1502,7 @@ async function generateDocx(inputMd, outputDocx) {
     if (result.error || result.status !== 0) {
       const detail = result.error
         ? result.error.message
-        : ((result.stderr || result.stdout || "").trim() || `exit code ${result.status}`);
+        : (result.stderr || result.stdout || "").trim() || `exit code ${result.status}`;
       throw new Error(`pandoc 转换失败（${pandocBin}）：${detail}`);
     }
 
@@ -1354,17 +1513,15 @@ async function generateDocx(inputMd, outputDocx) {
       return entry.async("string");
     };
 
-    const relsPatched = patchDocumentRelationships(
-      await readPart("word/_rels/document.xml.rels"),
-    );
+    const relsPatched = patchDocumentRelationships(await readPart("word/_rels/document.xml.rels"));
     zip.file("word/footer1.xml", createFooterXml());
     zip.file("[Content_Types].xml", patchContentTypes(await readPart("[Content_Types].xml")));
     zip.file("word/_rels/document.xml.rels", relsPatched.text);
     zip.file("word/styles.xml", patchStyles(await readPart("word/styles.xml")));
-    zip.file("word/document.xml", patchDocument(
-      await readPart("word/document.xml"),
-      relsPatched.relId,
-    ));
+    zip.file(
+      "word/document.xml",
+      patchDocument(await readPart("word/document.xml"), relsPatched.relId),
+    );
 
     const buffer = await zip.generateAsync({
       type: "nodebuffer",

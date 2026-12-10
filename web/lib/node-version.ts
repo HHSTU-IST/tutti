@@ -10,7 +10,7 @@ function parseVersion(version) {
   return String(version || "")
     .replace(/^v/i, "")
     .split(".")
-    .map(part => Number.parseInt(part, 10) || 0);
+    .map((part) => Number.parseInt(part, 10) || 0);
 }
 
 /** 逐段比较：a 比 b 新返回 1，相同返回 0，更旧返回 -1。 */
@@ -38,11 +38,11 @@ function checkNodeVersion(version = process.versions.node) {
     required,
     message: ok
       ? `Node ${current} 满足项目要求（${required}）`
-      : `当前 Node ${current} 低于项目要求（${required}）：scripts/ 下的构建与自检脚本依赖 Node 22.6 起的 TypeScript 类型剥离能力，请升级 Node。`
+      : `当前 Node ${current} 低于项目要求（${required}）：scripts/ 下的构建与自检脚本依赖 Node 22.6 起的 TypeScript 类型剥离能力，请升级 Node。`,
   };
 }
 
 module.exports = {
   MIN_NODE_VERSION,
-  checkNodeVersion
+  checkNodeVersion,
 };

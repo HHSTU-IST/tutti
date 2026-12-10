@@ -10,23 +10,23 @@ function createReporter({ manual = [] } = {}) {
   }
 
   function print() {
-    results.forEach(item => {
+    results.forEach((item) => {
       console.log(`${LABELS[item.level] || item.level} ${item.title}`);
       String(item.detail || "")
         .split("\n")
-        .forEach(line => console.log(`     ${line}`));
+        .forEach((line) => console.log(`     ${line}`));
     });
 
     if (manual.length) {
       console.log("\n人工确认项（脚本判不了，提审前逐条过一遍）：");
-      manual.forEach(item => console.log(`  [手工] ${item}`));
+      manual.forEach((item) => console.log(`  [手工] ${item}`));
     }
 
-    const failed = results.filter(item => item.level === "fail");
+    const failed = results.filter((item) => item.level === "fail");
     console.log(`\n结论：${results.length - failed.length} / ${results.length} 项自动检查通过。`);
     if (failed.length) {
       console.log("待处理：");
-      failed.forEach(item => console.log(`  - ${item.title}`));
+      failed.forEach((item) => console.log(`  - ${item.title}`));
       process.exitCode = 1;
     }
 
@@ -39,7 +39,7 @@ function createReporter({ manual = [] } = {}) {
     ok: (title, detail) => report("ok", title, detail),
     fail: (title, detail) => report("fail", title, detail),
     hint: (title, detail) => report("hint", title, detail),
-    print
+    print,
   };
 }
 

@@ -34,14 +34,14 @@ export function resolveUserSession(availableAgents?: AgentKind[]): Promise<UserS
   // 开发配置：本地测试授权（生产配置里这个开关恒为 false，线上走不到这一支）。
   if (RUNTIME_CONFIG.enableLocalWechatTestLogin) {
     return loginWithWechat()
-      .then(code => createLocalTestSession(code))
+      .then((code) => createLocalTestSession(code))
       .catch(() => createLocalTestSession(""))
-      .then(session => finalizeSession(session, availableAgents));
+      .then((session) => finalizeSession(session, availableAgents));
   }
 
   // 生产：login 云函数用 getWXContext() 拿 openid，再按 user_profiles.agents 判定开通情况。
   return requestLoginSession()
-    .then(session => finalizeSession(session, availableAgents))
+    .then((session) => finalizeSession(session, availableAgents))
     .catch(() => getCachedSession(availableAgents));
 }
 
@@ -83,13 +83,13 @@ function loginWithWechat(): Promise<string> {
       },
       fail(error) {
         reject(new Error(error.errMsg || "微信登录失败"));
-      }
+      },
     });
   });
 }
 
 function requestLoginSession(): Promise<Omit<UserSession, "agent">> {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     wx.cloud.callFunction({
       name: RUNTIME_CONFIG.loginFunctionName,
       success(response) {
@@ -97,17 +97,19 @@ function requestLoginSession(): Promise<Omit<UserSession, "agent">> {
         const data = (response && response.result ? response.result : {}) as LoginResponse;
         resolve({
           agents: mergeAgentAccess(data.agents),
-          wechatOpenId: data.openId || data.wechatOpenId || ""
+          wechatOpenId: data.openId || data.wechatOpenId || "",
         });
       },
       fail() {
         // 云函数没部署 / 云环境没初始化：退回本地缓存的会话，别把已登录的学员踢下线。
         lastLoginFailure = `登录云函数（${RUNTIME_CONFIG.loginFunctionName}）调用失败：确认云开发里已上传 cloudfunctions/login`;
         const cached = getCachedSession();
-        resolve(cached
-          ? { agents: cached.agents, wechatOpenId: cached.wechatOpenId }
-          : { agents: getDefaultAgentAccess(), wechatOpenId: "" });
-      }
+        resolve(
+          cached
+            ? { agents: cached.agents, wechatOpenId: cached.wechatOpenId }
+            : { agents: getDefaultAgentAccess(), wechatOpenId: "" },
+        );
+      },
     });
   });
 }
@@ -115,18 +117,21 @@ function requestLoginSession(): Promise<Omit<UserSession, "agent">> {
 function createLocalTestSession(code: string): Promise<Omit<UserSession, "agent">> {
   return Promise.resolve({
     agents: getLocalTestAgentAccess(),
-    wechatOpenId: getLocalTestOpenId(code)
+    wechatOpenId: getLocalTestOpenId(code),
   });
 }
 
-function finalizeSession(session: Omit<UserSession, "agent">, availableAgents?: AgentKind[]): UserSession | null {
+function finalizeSession(
+  session: Omit<UserSession, "agent">,
+  availableAgents?: AgentKind[],
+): UserSession | null {
   const agent = pickPurchasedAgent(session.agents, availableAgents);
   if (!agent || !session.wechatOpenId) return null;
 
   const userSession = {
     agent,
     agents: session.agents,
-    wechatOpenId: session.wechatOpenId
+    wechatOpenId: session.wechatOpenId,
   };
   cacheSession(userSession);
   return userSession;
@@ -142,13 +147,13 @@ function cacheSession(session: UserSession): void {
 
 function getCachedSession(availableAgents?: AgentKind[]): UserSession | null {
   try {
-    const stored = wx.getStorageSync(LAST_USER_SESSION_STORAGE_KEY) as Partial<UserSession> | undefined;
+    const stored = wx.getStorageSync(LAST_USER_SESSION_STORAGE_KEY) as
+      | Partial<UserSession>
+      | undefined;
     if (!stored || !stored.wechatOpenId || !stored.agents) return null;
 
     const agent = pickPurchasedAgent(stored.agents, availableAgents);
-    return agent
-      ? { agent, agents: stored.agents, wechatOpenId: stored.wechatOpenId }
-      : null;
+    return agent ? { agent, agents: stored.agents, wechatOpenId: stored.wechatOpenId } : null;
   } catch {
     return null;
   }
@@ -179,13 +184,16 @@ function mergeAgentAccess(purchasedAccess?: Partial<AgentAccessMap>): AgentAcces
   const access = getDefaultAgentAccess();
   if (!purchasedAccess) return access;
 
-  Object.keys(purchasedAccess).forEach(key => {
+  Object.keys(purchasedAccess).forEach((key) => {
     access[key] = purchasedAccess[key] === true;
   });
 
   return access;
 }
 
-function pickPurchasedAgent(access: AgentAccessMap, availableAgents: AgentKind[] = Object.keys(access)): AgentKind | null {
-  return availableAgents.find(agent => access[agent] === true) || null;
+function pickPurchasedAgent(
+  access: AgentAccessMap,
+  availableAgents: AgentKind[] = Object.keys(access),
+): AgentKind | null {
+  return availableAgents.find((agent) => access[agent] === true) || null;
 }

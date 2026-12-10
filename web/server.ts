@@ -36,7 +36,7 @@ const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
-  ".ico": "image/x-icon"
+  ".ico": "image/x-icon",
 };
 
 function sendJson(res, status, payload) {
@@ -44,7 +44,7 @@ function sendJson(res, status, payload) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
-    "Cache-Control": "no-store"
+    "Cache-Control": "no-store",
   });
   res.end(body);
 }
@@ -64,10 +64,13 @@ function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
       settled = true;
       if (typeof req.socket?.removeListener === "function") {
         req.socket.removeListener("timeout", onIdleTimeout);
-        try { req.socket.setTimeout(0); } catch {}
+        try {
+          req.socket.setTimeout(0);
+        } catch {}
       }
       raw = "";
-      if (ok) resolve(value); else reject(value);
+      if (ok) resolve(value);
+      else reject(value);
     };
     const onIdleTimeout = () => {
       const err = new Error("请求体读取超时");
@@ -82,7 +85,7 @@ function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
       req.socket.on("timeout", onIdleTimeout);
     }
 
-    req.on("data", chunk => {
+    req.on("data", (chunk) => {
       if (settled) return;
       raw += chunk;
       if (raw.length > limitBytes) {
@@ -121,7 +124,7 @@ function respondUploadError(res, req, error) {
       res.writeHead(413, {
         "Content-Type": "application/json; charset=utf-8",
         "Content-Length": Buffer.byteLength(body),
-        "Cache-Control": "no-store"
+        "Cache-Control": "no-store",
       });
       res.end(body);
     }
@@ -165,9 +168,8 @@ async function handleLogin(req, res, body) {
   const gate = loginThrottle.check(ip, username);
   if (gate.blocked) {
     return sendJson(res, 429, {
-      error: gate.scope === "ip"
-        ? "该来源短时间登录失败过多，请稍后再试"
-        : "尝试次数过多，请稍后再试"
+      error:
+        gate.scope === "ip" ? "该来源短时间登录失败过多，请稍后再试" : "尝试次数过多，请稍后再试",
     });
   }
 
@@ -192,8 +194,9 @@ async function handleLogin(req, res, body) {
   if (!auth.ALLOW_LEAKED_PASSWORDS && (await auth.isLeakedPasswordAsync(user))) {
     auth.revokeSessionsForUsernames([user.username]);
     return sendJson(res, 403, {
-      error: "该账号仍在使用已公开的默认密码，已停用。请管理员执行：node scripts/manage-accounts.ts passwd "
-        + `${user.username} --random`
+      error:
+        "该账号仍在使用已公开的默认密码，已停用。请管理员执行：node scripts/manage-accounts.ts passwd " +
+        `${user.username} --random`,
     });
   }
 
@@ -202,7 +205,7 @@ async function handleLogin(req, res, body) {
   res.writeHead(200, {
     "Content-Type": "application/json; charset=utf-8",
     "Set-Cookie": auth.sessionCookie(token, Math.floor(auth.SESSION_TTL_MS / 1000)),
-    "Cache-Control": "no-store"
+    "Cache-Control": "no-store",
   });
   return res.end(JSON.stringify({ ok: true, user: auth.publicUser(user) }));
 }
@@ -212,7 +215,7 @@ function handleLogout(req, res) {
   auth.destroySession(cookies[auth.SESSION_COOKIE]);
   res.writeHead(200, {
     "Content-Type": "application/json; charset=utf-8",
-    "Set-Cookie": auth.expiredCookie()
+    "Set-Cookie": auth.expiredCookie(),
   });
   return res.end(JSON.stringify({ ok: true }));
 }
@@ -226,17 +229,17 @@ function handleHealth() {
     dataDirBoots: Number(state.boots) || 0,
     dataDirFirstBootAt: state.firstBootAt || "",
     uptimeSec: Math.round(process.uptime()),
-    courses: banks.catalog.length
+    courses: banks.catalog.length,
   };
 }
 
 function handleCourses(session) {
-  return banks.catalog.map(course => ({
+  return banks.catalog.map((course) => ({
     id: course.id,
     title: course.title,
     topicCount: course.topicCount,
     questionTotal: course.questionTotal,
-    unlocked: canAccess(session, course.id)
+    unlocked: canAccess(session, course.id),
   }));
 }
 
@@ -251,8 +254,10 @@ function handleTopics(session, courseId) {
     payload: {
       id: course.id,
       title: course.title,
-      topics: [{ key: banks.ALL_TOPICS, name: "全部专题（混合）", ...sumCounts(course.topics) }].concat(course.topics)
-    }
+      topics: [
+        { key: banks.ALL_TOPICS, name: "全部专题（混合）", ...sumCounts(course.topics) },
+      ].concat(course.topics),
+    },
   };
 }
 
@@ -261,9 +266,9 @@ function sumCounts(topics) {
     (acc, topic) => ({
       single: acc.single + topic.single,
       judge: acc.judge + topic.judge,
-      fill: acc.fill + topic.fill
+      fill: acc.fill + topic.fill,
     }),
-    { single: 0, judge: 0, fill: 0 }
+    { single: 0, judge: 0, fill: 0 },
   );
 }
 
@@ -291,8 +296,8 @@ function handleQuiz(session, body) {
       courseTitle: course.title,
       topicKey,
       total: quiz.items.length,
-      questions: quiz.items.map(banks.toClientQuestion)
-    }
+      questions: quiz.items.map(banks.toClientQuestion),
+    },
   };
 }
 
@@ -317,8 +322,8 @@ function handleCheck(session, body) {
       correct: result.correct,
       correctText: result.correctText,
       correctValue: result.correctValue,
-      explain: item.explain || "暂无解析"
-    }
+      explain: item.explain || "暂无解析",
+    },
   };
 }
 
@@ -326,7 +331,7 @@ function handleCheck(session, body) {
 function handleReadUploadRules(session) {
   return {
     rules: uploadRules.describeRules(uploadRules.readRules()),
-    canEdit: Boolean(session.isAdmin)
+    canEdit: Boolean(session.isAdmin),
   };
 }
 
@@ -334,7 +339,10 @@ function handleUpdateUploadRules(session, body) {
   if (!session.isAdmin) return { status: 403, payload: { error: "仅管理员可修改上传规则" } };
 
   try {
-    return { status: 200, payload: { rules: uploadRules.describeRules(uploadRules.writeRules(body)) } };
+    return {
+      status: 200,
+      payload: { rules: uploadRules.describeRules(uploadRules.writeRules(body)) },
+    };
   } catch (error) {
     return { status: 400, payload: { error: error.message } };
   }
@@ -364,7 +372,7 @@ async function handleUpload(session, body) {
       username: session.username,
       fileName: String(body.fileName || ""),
       sizeBytes: content.length,
-      content
+      content,
     });
     return { status: 200, payload: { ok: true, upload: record } };
   } catch (error) {
@@ -378,7 +386,7 @@ async function handleDeleteUpload(session, id) {
     const upload = await uploadRules.deleteUpload({
       id,
       username: session.username,
-      isAdmin: session.isAdmin
+      isAdmin: session.isAdmin,
     });
     return { status: 200, payload: { ok: true, upload } };
   } catch (error) {
@@ -408,7 +416,7 @@ async function handleApi(req, res, pathname, body) {
       username: session.username,
       role: session.role,
       isAdmin: session.isAdmin,
-      unlocked: session.unlocked
+      unlocked: session.unlocked,
     });
   }
 
@@ -437,7 +445,7 @@ async function handleApi(req, res, pathname, body) {
 
   if (pathname === "/api/uploads") {
     return sendJson(res, 200, {
-      uploads: uploadRules.listUploads({ username: session.username, isAdmin: session.isAdmin })
+      uploads: uploadRules.listUploads({ username: session.username, isAdmin: session.isAdmin }),
     });
   }
 
@@ -485,8 +493,9 @@ function serveStatic(req, res, pathname) {
     }
 
     res.writeHead(200, {
-      "Content-Type": MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream",
-      "Content-Length": content.length
+      "Content-Type":
+        MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream",
+      "Content-Length": content.length,
     });
     res.end(content);
   });
@@ -515,15 +524,15 @@ const server = http.createServer((req, res) => {
     }
 
     readJsonBody(req, uploadRules.uploadBodyLimitBytes())
-      .then(body => handleApi(req, res, pathname, body))
-      .catch(error => respondUploadError(res, req, error))
+      .then((body) => handleApi(req, res, pathname, body))
+      .catch((error) => respondUploadError(res, req, error))
       .finally(() => uploadGate.release());
     return;
   }
 
   readJsonBody(req, MAX_BODY_BYTES)
-    .then(body => handleApi(req, res, pathname, body))
-    .catch(error => sendJson(res, error.status || 400, { error: error.message }));
+    .then((body) => handleApi(req, res, pathname, body))
+    .catch((error) => sendJson(res, error.status || 400, { error: error.message }));
   return;
 });
 
@@ -544,56 +553,76 @@ function logDeploymentDiagnostics() {
 
   const boot = markBoot();
   console.log(
-    `运行数据目录: ${store.dataDir}（第 ${boot.boots} 次启动，首次 ${boot.firstBootAt}）`
+    `运行数据目录: ${store.dataDir}（第 ${boot.boots} 次启动，首次 ${boot.firstBootAt}）`,
   );
   if (!ensureWritable(store.dataDir)) {
-    console.warn("  [告警] 目录不可写：上传规则、学员作业与登录会话都会存不住。请用 TUTTI_DATA_DIR 指向可写目录。");
+    console.warn(
+      "  [告警] 目录不可写：上传规则、学员作业与登录会话都会存不住。请用 TUTTI_DATA_DIR 指向可写目录。",
+    );
   } else if (isInsideAppDir(store.dataDir)) {
-    console.warn("  [告警] 目录在应用目录内：重新发布时数据会被一并覆盖。请用 TUTTI_DATA_DIR 指向持久化目录。");
+    console.warn(
+      "  [告警] 目录在应用目录内：重新发布时数据会被一并覆盖。请用 TUTTI_DATA_DIR 指向持久化目录。",
+    );
   }
 
   console.log(
     store.store === "file"
       ? `会话存储: 文件（${store.dir}），重启不掉线`
-      : "会话存储: 进程内存，重启即全员掉线（TUTTI_SESSION_STORE=file 可改为落盘）"
+      : "会话存储: 进程内存，重启即全员掉线（TUTTI_SESSION_STORE=file 可改为落盘）",
   );
 
   const limits = rateLimit.DEFAULTS;
   if (TRUST_PROXY) {
-    console.warn("登录限流: 采信 x-forwarded-for（TUTTI_TRUST_PROXY 已开）——仅当确信站在会覆盖该头的可信反代后面才可这样，否则客户端能伪造它绕过限流。");
+    console.warn(
+      "登录限流: 采信 x-forwarded-for（TUTTI_TRUST_PROXY 已开）——仅当确信站在会覆盖该头的可信反代后面才可这样，否则客户端能伪造它绕过限流。",
+    );
   } else {
-    console.log(`登录限流: 只认连接来源 IP（忽略 x-forwarded-for）；单账号连续失败 ${limits.userLimit} 次锁 ${Math.round(limits.userWindowMs / 1000)} 秒，单来源累计失败 ${limits.ipLimit} 次触发兜底。`);
+    console.log(
+      `登录限流: 只认连接来源 IP（忽略 x-forwarded-for）；单账号连续失败 ${limits.userLimit} 次锁 ${Math.round(limits.userWindowMs / 1000)} 秒，单来源累计失败 ${limits.ipLimit} 次触发兜底。`,
+    );
   }
 
-  deploymentWarnings(store).forEach(item => console.warn(`  [部署提示:${item.code}] ${item.message}`));
+  deploymentWarnings(store).forEach((item) =>
+    console.warn(`  [部署提示:${item.code}] ${item.message}`),
+  );
 
   const defaultPasswordUsers = auth.findUsersWithDefaultPassword();
   if (defaultPasswordUsers.length) {
     if (auth.ALLOW_LEAKED_PASSWORDS) {
-      console.warn(`[安全告警] 以下账号仍在使用已公开的默认密码：${defaultPasswordUsers.join("、")}`);
-      console.warn("  已用 TUTTI_ALLOW_LEAKED_PASSWORDS=1 放行登录（只适合本地演示，线上去掉这个变量）。");
+      console.warn(
+        `[安全告警] 以下账号仍在使用已公开的默认密码：${defaultPasswordUsers.join("、")}`,
+      );
+      console.warn(
+        "  已用 TUTTI_ALLOW_LEAKED_PASSWORDS=1 放行登录（只适合本地演示，线上去掉这个变量）。",
+      );
       return;
     }
 
     const revoked = auth.revokeSessionsForUsernames(defaultPasswordUsers);
-    console.warn(`[安全阻断] 以下账号的口令在 git 历史里公开过，已停用：${defaultPasswordUsers.join("、")}`);
+    console.warn(
+      `[安全阻断] 以下账号的口令在 git 历史里公开过，已停用：${defaultPasswordUsers.join("、")}`,
+    );
     console.warn(`  已吊销它们已有的会话：${revoked} 个。`);
     console.warn("  处理：node scripts/manage-accounts.ts passwd <账号> --random，然后重启服务。");
   }
 }
 
 function startServer(options: any = {}) {
-  return new Promise<any>(resolve => {
+  return new Promise<any>((resolve) => {
     // 用 ?? 而非 ||：显式传 0 要表示"让系统分配临时端口"，不能被当成 falsy 落回默认 3000，
     // 否则并发测试只能"先探一个空闲端口、关掉、再抢占"，端口会在关与抢之间被别人占用（EADDRINUSE）。
-    const listener = server.listen(options.port ?? PORT, options.host ?? HOST, () => resolve(listener));
+    const listener = server.listen(options.port ?? PORT, options.host ?? HOST, () =>
+      resolve(listener),
+    );
   });
 }
 
 if (require.main === module) {
-  startServer().then(listener => {
+  startServer().then((listener) => {
     console.log(`刷题助手网页版已启动: http://localhost:${listener.address().port}`);
-    console.log(`课程: ${banks.catalog.map(course => `${course.id}(${course.questionTotal})`).join("  ")}`);
+    console.log(
+      `课程: ${banks.catalog.map((course) => `${course.id}(${course.questionTotal})`).join("  ")}`,
+    );
     console.log("");
     logDeploymentDiagnostics();
   });

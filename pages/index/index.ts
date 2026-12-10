@@ -1,11 +1,15 @@
-import { formatRuntimePlatform, getRuntimeDeviceInfo, resolveDeviceInfo } from "../../services/device";
+import {
+  formatRuntimePlatform,
+  getRuntimeDeviceInfo,
+  resolveDeviceInfo,
+} from "../../services/device";
 import { isHomeworkUploadEnabled } from "../../services/homework";
 import {
   UserSession,
   clearUserSession,
   getLastLoginFailure,
   resolveUserSession,
-  restoreUserSession
+  restoreUserSession,
 } from "../../services/purchase";
 import { CourseOption, listAgentCourses } from "../../services/registry";
 import { MISSING_CONFIG_MESSAGE, hasMissingProductionConfig } from "../../services/runtime-config";
@@ -56,7 +60,7 @@ Page<IndexData, IndexPageInstance>({
     statusText: "微信登录后自动读取购买状态",
     isLoading: false,
     loginButtonText: "微信登录",
-    showLogout: false
+    showLogout: false,
   },
 
   onLoad() {
@@ -72,7 +76,7 @@ Page<IndexData, IndexPageInstance>({
 
     this.setData({
       platformClass: deviceInfo.platformClass,
-      platformText: formatRuntimePlatform(deviceInfo)
+      platformText: formatRuntimePlatform(deviceInfo),
     });
   },
 
@@ -84,7 +88,7 @@ Page<IndexData, IndexPageInstance>({
     this.setData({
       loginState: "loading",
       statusText: "正在通过微信登录校验",
-      isLoading: true
+      isLoading: true,
     });
 
     const session = await resolveUserSession();
@@ -97,7 +101,7 @@ Page<IndexData, IndexPageInstance>({
         statusText: buildDeniedStatusText(),
         isLoading: false,
         loginButtonText: "重新登录",
-        showLogout: false
+        showLogout: false,
       });
       return;
     }
@@ -110,12 +114,12 @@ Page<IndexData, IndexPageInstance>({
       title: "退出登录",
       content: "退出后会清除本机缓存的登录状态，下次进入需重新微信登录才能读取课程授权。确定退出？",
       confirmText: "退出",
-      success: result => {
+      success: (result) => {
         if (!result.confirm) return;
 
         clearUserSession();
         this.resetToLoggedOut();
-      }
+      },
     });
   },
 
@@ -128,13 +132,13 @@ Page<IndexData, IndexPageInstance>({
       statusText: "微信登录后自动读取购买状态",
       isLoading: false,
       loginButtonText: "微信登录",
-      showLogout: false
+      showLogout: false,
     });
   },
 
   applySession(session: UserSession) {
     const courseList = buildCourseCards(session);
-    const unlockedCount = courseList.filter(course => course.unlocked).length;
+    const unlockedCount = courseList.filter((course) => course.unlocked).length;
 
     this.setData({
       loginState: "ready",
@@ -144,7 +148,7 @@ Page<IndexData, IndexPageInstance>({
       statusText: unlockedCount ? `已开通 ${unlockedCount} 个题库` : "暂未开通任何题库",
       isLoading: false,
       loginButtonText: "刷新授权",
-      showLogout: true
+      showLogout: true,
     });
   },
 
@@ -152,19 +156,19 @@ Page<IndexData, IndexPageInstance>({
     const kind = event.currentTarget.dataset.kind;
     if (!kind) return;
 
-    const course = this.data.courseList.find(item => item.id === kind);
+    const course = this.data.courseList.find((item) => item.id === kind);
     if (!course || !course.unlocked) {
       const title = course ? course.title : kind;
       wx.showToast({
         title: `「${title}」尚未开通，请联系管理员`,
         icon: "none",
-        duration: 2500
+        duration: 2500,
       });
       return;
     }
 
     wx.navigateTo({
-      url: `/pages/quiz/quiz?kind=${kind}`
+      url: `/pages/quiz/quiz?kind=${kind}`,
     });
   },
 
@@ -174,16 +178,16 @@ Page<IndexData, IndexPageInstance>({
     if (!kind) return;
 
     wx.navigateTo({
-      url: `/pages/homework/homework?kind=${kind}`
+      url: `/pages/homework/homework?kind=${kind}`,
     });
-  }
+  },
 });
 
 // 全部课程都内置在同一小程序里，是否可进入只取决于后台返回的授权。
 function buildCourseCards(session: UserSession | null): CourseCard[] {
   const homeworkEnabled = isHomeworkUploadEnabled();
 
-  return listAgentCourses().map(course => {
+  return listAgentCourses().map((course) => {
     const unlocked = Boolean(session && session.agents[course.id] === true);
 
     return {
@@ -191,7 +195,7 @@ function buildCourseCards(session: UserSession | null): CourseCard[] {
       unlocked,
       cardClass: unlocked ? "course-card unlocked" : "course-card locked",
       actionText: unlocked ? "进入练习" : "未开通",
-      showHomework: unlocked && homeworkEnabled
+      showHomework: unlocked && homeworkEnabled,
     };
   });
 }

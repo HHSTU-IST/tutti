@@ -14,13 +14,15 @@ function deploymentWarnings(storeInfo) {
   // 代价就是：多实例轮询会让「在 A 组卷、判题打到 B」直接报「没有进行中的练习」。
   warnings.push({
     code: "quiz-single-instance",
-    message: "组卷答案与判题进度只在单进程内存里、不落盘也不跨实例共享：多实例做负载均衡时须开启会话粘滞（同一浏览器固定打到同一实例），否则答题可能中途报「当前没有进行中的练习」。本网页版按单实例设计。"
+    message:
+      "组卷答案与判题进度只在单进程内存里、不落盘也不跨实例共享：多实例做负载均衡时须开启会话粘滞（同一浏览器固定打到同一实例），否则答题可能中途报「当前没有进行中的练习」。本网页版按单实例设计。",
   });
 
   if (storeInfo && storeInfo.store === "memory") {
     warnings.push({
       code: "memory-session",
-      message: "会话只存进程内存：重启即全员掉线，多实例之间也不共享登录态。生产请设 TUTTI_SESSION_STORE=file 并让各实例共用同一 TUTTI_DATA_DIR。"
+      message:
+        "会话只存进程内存：重启即全员掉线，多实例之间也不共享登录态。生产请设 TUTTI_SESSION_STORE=file 并让各实例共用同一 TUTTI_DATA_DIR。",
     });
   }
 

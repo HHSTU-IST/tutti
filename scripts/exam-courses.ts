@@ -8,12 +8,12 @@ const { loadTopicBank } = require("./load-topic-bank.ts");
 const COURSES = {
   ml: {
     fillPerTopic: 2,
-    defaultFileName: "ml-2026-1-A.md"
+    defaultFileName: "ml-2026-1-A.md",
   },
   cv: {
     fillPerTopic: 1,
-    defaultFileName: "cv-2025-2-A.md"
-  }
+    defaultFileName: "cv-2025-2-A.md",
+  },
 };
 
 function createCourseGenerator(courseCode) {
@@ -26,7 +26,7 @@ function createCourseGenerator(courseCode) {
     engine: quizEngine,
     bank: loadTopicBank(courseCode),
     courseCode,
-    ...course
+    ...course,
   });
 }
 

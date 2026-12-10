@@ -450,7 +450,6 @@
 }
 
 @media screen and (max-width: 360px) {
-
   .topic-grid,
   .mode-grid,
   .option-list {

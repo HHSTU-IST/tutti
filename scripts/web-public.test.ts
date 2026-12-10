@@ -12,7 +12,7 @@ function readPublicFile(name) {
 }
 
 function collect(source, pattern) {
-  return Array.from(source.matchAll(pattern), match => match[1]);
+  return Array.from(source.matchAll(pattern), (match) => match[1]);
 }
 
 function htmlIds(html) {
@@ -24,17 +24,19 @@ test("app.js 引用的 id 在 index.html 里都存在", () => {
   const referenced = new Set(collect(readPublicFile("app.js"), /\bel\("([^"]+)"\)/g));
 
   assert.ok(referenced.size >= 20, `应抓到足够多的 id 引用，实际 ${referenced.size}`);
-  const missing = [...referenced].filter(id => !ids.has(id));
+  const missing = [...referenced].filter((id) => !ids.has(id));
   assert.deepEqual(missing, [], `index.html 缺少这些 id：${missing.join("、")}`);
 });
 
 test("label 与 aria-labelledby 指向的 id 都存在", () => {
   const html = readPublicFile("index.html");
   const ids = htmlIds(html);
-  const targets = collect(html, /\bfor="([^"]+)"/g).concat(collect(html, /\baria-labelledby="([^"]+)"/g));
+  const targets = collect(html, /\bfor="([^"]+)"/g).concat(
+    collect(html, /\baria-labelledby="([^"]+)"/g),
+  );
 
   assert.ok(targets.length > 0, "应至少有一处 label / aria-labelledby 绑定");
-  const dangling = targets.filter(id => !ids.has(id));
+  const dangling = targets.filter((id) => !ids.has(id));
   assert.deepEqual(dangling, [], `指向了不存在的 id：${dangling.join("、")}`);
 });
 
@@ -47,5 +49,9 @@ test("style.css 不含 outline: none 与 transition: all，且有降级动效分
   const css = readPublicFile("style.css");
   assert.equal(/outline:\s*none/.test(css), false, "焦点样式不能只靠关掉 outline");
   assert.equal(/transition:\s*all/.test(css), false, "transition 要显式列属性");
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/, "需要 prefers-reduced-motion 降级分支");
+  assert.match(
+    css,
+    /@media \(prefers-reduced-motion: reduce\)/,
+    "需要 prefers-reduced-motion 降级分支",
+  );
 });

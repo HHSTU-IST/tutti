@@ -25,7 +25,7 @@ function markBoot(now = Date.now()) {
   const state = {
     firstBootAt: (previous && previous.firstBootAt) || new Date(now).toISOString(),
     lastBootAt: new Date(now).toISOString(),
-    boots: (Number(previous && previous.boots) || 0) + 1
+    boots: (Number(previous && previous.boots) || 0) + 1,
   };
 
   try {

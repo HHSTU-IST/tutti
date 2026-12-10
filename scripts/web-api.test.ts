@@ -20,8 +20,11 @@ fs.writeFileSync(
   accountsPath,
   JSON.stringify({
     version: 1,
-    users: [makeUser("admin", "admin-pwd", "admin", []), makeUser("student", "student-pwd", "user", ["py"])]
-  })
+    users: [
+      makeUser("admin", "admin-pwd", "admin", []),
+      makeUser("student", "student-pwd", "user", ["py"]),
+    ],
+  }),
 );
 
 const { startServer } = require("../web/server.ts");
@@ -37,7 +40,7 @@ async function call(pathname: string, options: any = {}) {
   const response = await fetch(baseUrl + pathname, {
     method: options.method || "GET",
     headers,
-    body: options.body ? JSON.stringify(options.body) : undefined
+    body: options.body ? JSON.stringify(options.body) : undefined,
   });
 
   const setCookie = response.headers.get("set-cookie");
@@ -99,7 +102,9 @@ test("普通账号只解锁已付费课程", async () => {
   assert.deepEqual(result.data.user.unlocked, ["py"]);
 
   const courses = await call("/api/courses");
-  const map = Object.fromEntries(courses.data.courses.map(course => [course.id, course.unlocked]));
+  const map = Object.fromEntries(
+    courses.data.courses.map((course) => [course.id, course.unlocked]),
+  );
   assert.equal(map.py, true);
   assert.equal(map.ml, false);
 });
@@ -110,18 +115,24 @@ test("未付费课程的专题与组卷都被服务端拦截", async () => {
   const topics = await call("/api/courses/ml/topics");
   assert.equal(topics.status, 403);
 
-  const quiz = await call("/api/quiz", { method: "POST", body: { courseId: "ml", topicKey: "base", count: 3 } });
+  const quiz = await call("/api/quiz", {
+    method: "POST",
+    body: { courseId: "ml", topicKey: "base", count: 3 },
+  });
   assert.equal(quiz.status, 403);
 });
 
 test("下发的题目不含答案与解析", async () => {
   await login("student", "student-pwd");
 
-  const quiz = await call("/api/quiz", { method: "POST", body: { courseId: "py", topicKey: "var", count: 5 } });
+  const quiz = await call("/api/quiz", {
+    method: "POST",
+    body: { courseId: "py", topicKey: "var", count: 5 },
+  });
   assert.equal(quiz.status, 200);
   assert.ok(quiz.data.questions.length > 0);
 
-  quiz.data.questions.forEach(question => {
+  quiz.data.questions.forEach((question) => {
     assert.equal(question.correctAnswer, undefined);
     assert.equal(question.explain, undefined);
     assert.ok(question.question.length > 0);
@@ -131,7 +142,10 @@ test("下发的题目不含答案与解析", async () => {
 test("判题在服务端完成，正确答案判对并返回解析", async () => {
   await login("student", "student-pwd");
 
-  const quiz = await call("/api/quiz", { method: "POST", body: { courseId: "py", topicKey: "var", count: 5, types: ["single"] } });
+  const quiz = await call("/api/quiz", {
+    method: "POST",
+    body: { courseId: "py", topicKey: "var", count: 5, types: ["single"] },
+  });
   assert.equal(quiz.status, 200);
 
   const target = quiz.data.questions[0];
@@ -143,7 +157,7 @@ test("判题在服务端完成，正确答案判对并返回解析", async () =>
 
   const right = await call("/api/quiz/check", {
     method: "POST",
-    body: { index: 0, value: wrong.data.correctValue }
+    body: { index: 0, value: wrong.data.correctValue },
   });
   assert.equal(right.status, 200);
   assert.equal(right.data.correct, true);
@@ -157,9 +171,12 @@ test("管理员账号解锁全部题库", async () => {
   assert.equal(result.data.user.unlocked.length, 4);
 
   const courses = await call("/api/courses");
-  assert.ok(courses.data.courses.every(course => course.unlocked));
+  assert.ok(courses.data.courses.every((course) => course.unlocked));
 
-  const quiz = await call("/api/quiz", { method: "POST", body: { courseId: "cv", topicKey: "__all__", count: 5 } });
+  const quiz = await call("/api/quiz", {
+    method: "POST",
+    body: { courseId: "cv", topicKey: "__all__", count: 5 },
+  });
   assert.equal(quiz.status, 200);
   assert.equal(quiz.data.questions.length, 5);
 });
@@ -173,7 +190,7 @@ test("上传规则所有人可读，只有管理员能改", async () => {
 
   const rejected = await call("/api/settings/upload", {
     method: "PUT",
-    body: { allowedExtensions: [".zip"], filenamePattern: ".*", maxSizeMb: 5 }
+    body: { allowedExtensions: [".zip"], filenamePattern: ".*", maxSizeMb: 5 },
   });
   assert.equal(rejected.status, 403);
 
@@ -191,8 +208,8 @@ test("管理员修改规则后对新上传立即生效", async () => {
       allowedExtensions: [".txt"],
       filenamePattern: "^hw-\\d{2}\\.txt$",
       filenameHint: "hw-两位数字.txt，例如 hw-01.txt",
-      maxSizeMb: 1
-    }
+      maxSizeMb: 1,
+    },
   });
   assert.equal(saved.status, 200);
   assert.deepEqual(saved.data.rules.allowedExtensions, [".txt"]);
@@ -201,27 +218,27 @@ test("管理员修改规则后对新上传立即生效", async () => {
 
   const badExtension = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "hw-01.pdf", contentBase64: content }
+    body: { courseId: "py", fileName: "hw-01.pdf", contentBase64: content },
   });
   assert.equal(badExtension.status, 400);
   assert.match(badExtension.data.error, /不支持的文件格式/);
 
   const badName = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "作业.txt", contentBase64: content }
+    body: { courseId: "py", fileName: "作业.txt", contentBase64: content },
   });
   assert.equal(badName.status, 400);
   assert.match(badName.data.error, /文件名不符合要求/);
 
   const badPath = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "../hw-01.txt", contentBase64: content }
+    body: { courseId: "py", fileName: "../hw-01.txt", contentBase64: content },
   });
   assert.equal(badPath.status, 400);
 
   const good = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "hw-01.txt", contentBase64: content }
+    body: { courseId: "py", fileName: "hw-01.txt", contentBase64: content },
   });
   assert.equal(good.status, 200);
   assert.equal(good.data.upload.originalName, "hw-01.txt");
@@ -233,13 +250,13 @@ test("非法规则会被拒绝，不会写入", async () => {
 
   const badPattern = await call("/api/settings/upload", {
     method: "PUT",
-    body: { allowedExtensions: [".txt"], filenamePattern: "([", maxSizeMb: 1 }
+    body: { allowedExtensions: [".txt"], filenamePattern: "([", maxSizeMb: 1 },
   });
   assert.equal(badPattern.status, 400);
 
   const noExtension = await call("/api/settings/upload", {
     method: "PUT",
-    body: { allowedExtensions: [], filenamePattern: ".*", maxSizeMb: 1 }
+    body: { allowedExtensions: [], filenamePattern: ".*", maxSizeMb: 1 },
   });
   assert.equal(noExtension.status, 400);
 
@@ -252,7 +269,11 @@ test("未开通课程不能上传", async () => {
 
   const result = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "ml", fileName: "hw-01.txt", contentBase64: Buffer.from("x").toString("base64") }
+    body: {
+      courseId: "ml",
+      fileName: "hw-01.txt",
+      contentBase64: Buffer.from("x").toString("base64"),
+    },
   });
   assert.equal(result.status, 403);
 });
@@ -271,7 +292,7 @@ test("删除上传记录：只能删自己的，管理员可删任意一条", as
   await login("admin", "admin-pwd");
   const adminUpload = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "hw-09.txt", contentBase64: content }
+    body: { courseId: "py", fileName: "hw-09.txt", contentBase64: content },
   });
   assert.equal(adminUpload.status, 200);
   const adminFile = path.join(process.env.TUTTI_UPLOADS_DIR, adminUpload.data.upload.storedName);
@@ -279,25 +300,29 @@ test("删除上传记录：只能删自己的，管理员可删任意一条", as
 
   // 学员删不掉别人的记录，也删不掉盘上的文件。
   await login("student", "student-pwd");
-  const forbidden = await call(`/api/uploads/${encodeURIComponent(adminUpload.data.upload.id)}`, { method: "DELETE" });
+  const forbidden = await call(`/api/uploads/${encodeURIComponent(adminUpload.data.upload.id)}`, {
+    method: "DELETE",
+  });
   assert.equal(forbidden.status, 403);
   assert.ok(fs.existsSync(adminFile), "越权删除不应动到文件");
 
   const ownUpload = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "hw-10.txt", contentBase64: content }
+    body: { courseId: "py", fileName: "hw-10.txt", contentBase64: content },
   });
   const ownFile = path.join(process.env.TUTTI_UPLOADS_DIR, ownUpload.data.upload.storedName);
 
-  const removed = await call(`/api/uploads/${encodeURIComponent(ownUpload.data.upload.id)}`, { method: "DELETE" });
+  const removed = await call(`/api/uploads/${encodeURIComponent(ownUpload.data.upload.id)}`, {
+    method: "DELETE",
+  });
   assert.equal(removed.status, 200);
   assert.equal(fs.existsSync(ownFile), false, "删除记录时盘上的文件也要删掉");
 
   const list = await call("/api/uploads");
   assert.equal(
-    list.data.uploads.some(upload => upload.id === ownUpload.data.upload.id),
+    list.data.uploads.some((upload) => upload.id === ownUpload.data.upload.id),
     false,
-    "删掉的记录不应再出现在列表里"
+    "删掉的记录不应再出现在列表里",
   );
 
   // 不存在的 id、以及把路径穿越写进 id 的请求，都只是「记录不存在」。
@@ -309,7 +334,10 @@ test("删除上传记录：只能删自己的，管理员可删任意一条", as
   assert.ok(fs.existsSync(accountsPath), "路径穿越写法不能删到上传目录外的文件");
 
   await login("admin", "admin-pwd");
-  const adminRemoved = await call(`/api/uploads/${encodeURIComponent(adminUpload.data.upload.id)}`, { method: "DELETE" });
+  const adminRemoved = await call(
+    `/api/uploads/${encodeURIComponent(adminUpload.data.upload.id)}`,
+    { method: "DELETE" },
+  );
   assert.equal(adminRemoved.status, 200, "管理员应能删掉学员的记录");
   assert.equal(fs.existsSync(adminFile), false);
 });

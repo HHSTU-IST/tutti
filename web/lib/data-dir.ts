@@ -31,5 +31,5 @@ function ensureWritable(dir = DATA_DIR) {
 module.exports = {
   DATA_DIR,
   ensureWritable,
-  isInsideAppDir
+  isInsideAppDir,
 };

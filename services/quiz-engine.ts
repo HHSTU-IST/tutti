@@ -9,7 +9,7 @@ import type {
   QuizBank,
   QuizQuestion,
   RawQuestion,
-  WrongQuestionEntry
+  WrongQuestionEntry,
 } from "../types/quiz-bank";
 
 const LETTERS: AnswerValue[] = ["A", "B", "C", "D", "E", "F"];
@@ -52,15 +52,21 @@ export function getQuestions(bank: QuizBank, topicKey: string, type: QuestionTyp
   const topic = bank[topicKey] as { [key in QuestionType]?: RawQuestion[] } | undefined;
   if (!topic) return [];
 
-  return (topic[type] || []).map(question => Object.assign({}, question, {
-    topic: topicKey
-  }));
+  return (topic[type] || []).map((question) =>
+    Object.assign({}, question, {
+      topic: topicKey,
+    }),
+  );
 }
 
-export function getAllQuestions(bank: QuizBank, topicKeys: string[], type: QuestionType): RawQuestion[] {
+export function getAllQuestions(
+  bank: QuizBank,
+  topicKeys: string[],
+  type: QuestionType,
+): RawQuestion[] {
   return topicKeys.reduce<RawQuestion[]>(
     (result, topicKey) => result.concat(getQuestions(bank, topicKey, type)),
-    []
+    [],
   );
 }
 
@@ -68,7 +74,7 @@ export function normalizeQuestion(
   question: RawQuestion,
   type: QuestionType,
   topicName: string,
-  fallbackTopic = ""
+  fallbackTopic = "",
 ): QuizQuestion {
   const topic = question.topic || fallbackTopic;
   const difficulty = (question as { difficulty?: DifficultyLevel }).difficulty;
@@ -77,7 +83,7 @@ export function normalizeQuestion(
     const correctAnswer: AnswerValue = question.answer ? "A" : "B";
     const options: QuestionOption[] = [
       { value: "A", text: "正确", isCorrect: correctAnswer === "A", buttonClass: "option-btn" },
-      { value: "B", text: "错误", isCorrect: correctAnswer === "B", buttonClass: "option-btn" }
+      { value: "B", text: "错误", isCorrect: correctAnswer === "B", buttonClass: "option-btn" },
     ];
 
     return {
@@ -90,7 +96,7 @@ export function normalizeQuestion(
       difficulty,
       question: question.question,
       correctAnswer,
-      options
+      options,
     };
   }
 
@@ -105,7 +111,7 @@ export function normalizeQuestion(
       difficulty,
       question: question.question,
       correctAnswer: String(question.answer),
-      options: []
+      options: [],
     };
   }
 
@@ -115,16 +121,25 @@ export function normalizeQuestion(
   // 题库结构测试会在源头拦住这两种脏数据，这里再留一道运行时告警：
   // 静默把越界答案兜成 A 会让学员被教错题，得让人看见。
   if (!Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex >= optionCount) {
-    console.warn(`[题库异常] 单选答案索引越界：answer=${answerIndex}，选项数=${optionCount}，题干=${choiceQuestion.question}`);
+    console.warn(
+      `[题库异常] 单选答案索引越界：answer=${answerIndex}，选项数=${optionCount}，题干=${choiceQuestion.question}`,
+    );
   }
   if (optionCount > LETTERS.length) {
-    console.warn(`[题库异常] 单选选项超过 ${LETTERS.length} 个：${optionCount} 个，题干=${choiceQuestion.question}`);
+    console.warn(
+      `[题库异常] 单选选项超过 ${LETTERS.length} 个：${optionCount} 个，题干=${choiceQuestion.question}`,
+    );
   }
-  const shuffledOptions = shuffle(choiceQuestion.options.map((text, originalIndex) => ({
-    text,
-    originalIndex
-  })));
-  const correctIndex = Math.max(0, shuffledOptions.findIndex(option => option.originalIndex === answerIndex));
+  const shuffledOptions = shuffle(
+    choiceQuestion.options.map((text, originalIndex) => ({
+      text,
+      originalIndex,
+    })),
+  );
+  const correctIndex = Math.max(
+    0,
+    shuffledOptions.findIndex((option) => option.originalIndex === answerIndex),
+  );
   const correctAnswer = LETTERS[correctIndex] || "A";
 
   return {
@@ -141,8 +156,8 @@ export function normalizeQuestion(
       value: LETTERS[index] || "A",
       text: option.text,
       isCorrect: index === correctIndex,
-      buttonClass: "option-btn"
-    }))
+      buttonClass: "option-btn",
+    })),
   };
 }
 
@@ -165,19 +180,19 @@ export function buildPracticeQueue(
   bank: QuizBank,
   topicKeys: string[],
   sections: PracticeSection[],
-  resolveTopicName: (topicKey: string) => string
+  resolveTopicName: (topicKey: string) => string,
 ): PracticeQueue {
   const questions: QuizQuestion[] = [];
   const shortfall: string[] = [];
 
-  sections.forEach(section => {
+  sections.forEach((section) => {
     const picked = pickRandomMany(getAllQuestions(bank, topicKeys, section.type), section.count);
 
     if (section.count > 0 && picked.length < section.count) {
       shortfall.push(`${section.label}仅 ${picked.length}/${section.count} 题`);
     }
 
-    picked.forEach(question => {
+    picked.forEach((question) => {
       const topic = question.topic || "";
       questions.push(normalizeQuestion(question, section.type, resolveTopicName(topic), topic));
     });
@@ -195,7 +210,7 @@ function wrongQuestionKey(item: WrongQuestionEntry): string {
 export function dedupeWrongQuestions(list: WrongQuestionEntry[]): WrongQuestionEntry[] {
   const seen = new Set<string>();
 
-  return list.filter(item => {
+  return list.filter((item) => {
     const key = wrongQuestionKey(item);
     if (seen.has(key)) return false;
 
@@ -205,8 +220,11 @@ export function dedupeWrongQuestions(list: WrongQuestionEntry[]): WrongQuestionE
 }
 
 /** 记一道错题：已在列表里的同题记录被替换并提到最前，避免错题本被同一题刷屏。 */
-export function upsertWrongQuestion(list: WrongQuestionEntry[], item: WrongQuestionEntry): WrongQuestionEntry[] {
+export function upsertWrongQuestion(
+  list: WrongQuestionEntry[],
+  item: WrongQuestionEntry,
+): WrongQuestionEntry[] {
   const key = wrongQuestionKey(item);
 
-  return [item].concat(list.filter(existing => wrongQuestionKey(existing) !== key));
+  return [item].concat(list.filter((existing) => wrongQuestionKey(existing) !== key));
 }

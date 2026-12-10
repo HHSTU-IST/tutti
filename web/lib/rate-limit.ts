@@ -18,19 +18,23 @@ const DEFAULTS = {
   userLimit: readNumberEnv("TUTTI_LOGIN_FAIL_LIMIT", 5),
   userWindowMs: readNumberEnv("TUTTI_LOGIN_LOCK_MS", 60 * 1000),
   ipLimit: readNumberEnv("TUTTI_LOGIN_IP_FAIL_LIMIT", 30),
-  ipWindowMs: readNumberEnv("TUTTI_LOGIN_IP_LOCK_MS", 60 * 1000)
+  ipWindowMs: readNumberEnv("TUTTI_LOGIN_IP_LOCK_MS", 60 * 1000),
 };
 
 // 只有确信自己站在可信反向代理后面时才读 x-forwarded-for。默认关：
 // 直连时任何人都能伪造这个头，一旦采信就等于把限流按在攻击者自选的 key 上——形同虚设。
 function trustProxyEnabled() {
-  const raw = String(process.env.TUTTI_TRUST_PROXY || "").trim().toLowerCase();
+  const raw = String(process.env.TUTTI_TRUST_PROXY || "")
+    .trim()
+    .toLowerCase();
   return raw === "1" || raw === "true" || raw === "on";
 }
 
 function firstForwardedIp(header) {
   // x-forwarded-for 形如 "client, proxy1, proxy2"，最左才是源头 IP；只在可信代理下才取。
-  const first = String(header || "").split(",")[0].trim();
+  const first = String(header || "")
+    .split(",")[0]
+    .trim();
   return first || "";
 }
 
@@ -117,5 +121,5 @@ module.exports = {
   createLoginThrottle,
   firstForwardedIp,
   resolveClientIp,
-  trustProxyEnabled
+  trustProxyEnabled,
 };

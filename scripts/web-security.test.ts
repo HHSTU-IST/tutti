@@ -26,9 +26,9 @@ fs.writeFileSync(
       makeUser("student", "student-pwd", "user", ["py"]),
       makeUser("ratelimit", "ratelimit-pwd", "user", ["py"]),
       // 口令在 git 历史里公开过的那个值：登录必须被拒绝（见 P0-3）。
-      makeUser("legacy", "admin2026", "user", ["py"])
-    ]
-  })
+      makeUser("legacy", "admin2026", "user", ["py"]),
+    ],
+  }),
 );
 
 const { startServer } = require("../web/server.ts");
@@ -45,7 +45,7 @@ async function call(pathname: string, options: any = {}) {
   const response = await fetch(baseUrl + pathname, {
     method: options.method || "GET",
     headers,
-    body: options.body ? JSON.stringify(options.body) : undefined
+    body: options.body ? JSON.stringify(options.body) : undefined,
   });
 
   const setCookie = response.headers.get("set-cookie");
@@ -83,12 +83,12 @@ test("填空题答案不下发：options 为空、响应不含 correctAnswer/exp
 
   const quiz = await call("/api/quiz", {
     method: "POST",
-    body: { courseId: "py", topicKey: "var", count: 10, types: ["fill"] }
+    body: { courseId: "py", topicKey: "var", count: 10, types: ["fill"] },
   });
   assert.equal(quiz.status, 200);
   assert.ok(quiz.data.questions.length > 0, "应返回至少一道填空题");
 
-  quiz.data.questions.forEach(question => {
+  quiz.data.questions.forEach((question) => {
     assert.equal(question.type, "fill");
     assert.deepEqual(question.options, [], "填空 options 必须为空数组");
     assert.equal(question.correctAnswer, undefined, "填空题不得下发 correctAnswer");
@@ -96,7 +96,11 @@ test("填空题答案不下发：options 为空、响应不含 correctAnswer/exp
   });
 
   const serialized = JSON.stringify(quiz.data);
-  assert.equal(serialized.includes('"correctAnswer"'), false, "响应 JSON 不得出现 correctAnswer 字段");
+  assert.equal(
+    serialized.includes('"correctAnswer"'),
+    false,
+    "响应 JSON 不得出现 correctAnswer 字段",
+  );
   assert.equal(serialized.includes('"explain"'), false, "响应 JSON 不得出现 explain 字段");
 });
 
@@ -108,11 +112,11 @@ test("填空题答案文本不出现在下发题干中", async () => {
   await login("admin", "admin-pwd");
   const quiz = await call("/api/quiz", {
     method: "POST",
-    body: { courseId: "py", topicKey: "var", count: 10, types: ["fill"] }
+    body: { courseId: "py", topicKey: "var", count: 10, types: ["fill"] },
   });
   assert.equal(quiz.status, 200);
 
-  quiz.data.questions.forEach(question => {
+  quiz.data.questions.forEach((question) => {
     const parts = question.qid.split(":");
     const answer = String(fillBank[Number(parts[2])].answer);
     assert.equal(question.question.includes(answer), false, `答案 "${answer}" 不应出现在题干中`);
@@ -127,7 +131,7 @@ test("填空题正确文本判对、错误文本判错", async () => {
   await login("admin", "admin-pwd");
   const quiz = await call("/api/quiz", {
     method: "POST",
-    body: { courseId: "py", topicKey: "var", count: 10, types: ["fill"] }
+    body: { courseId: "py", topicKey: "var", count: 10, types: ["fill"] },
   });
   assert.equal(quiz.status, 200);
 
@@ -135,12 +139,18 @@ test("填空题正确文本判对、错误文本判错", async () => {
   const parts = target.qid.split(":");
   const answer = String(fillBank[Number(parts[2])].answer);
 
-  const right = await call("/api/quiz/check", { method: "POST", body: { index: 0, value: answer } });
+  const right = await call("/api/quiz/check", {
+    method: "POST",
+    body: { index: 0, value: answer },
+  });
   assert.equal(right.status, 200);
   assert.equal(right.data.correct, true, `正确文本 "${answer}" 应判对`);
   assert.equal(right.data.correctText, answer);
 
-  const wrong = await call("/api/quiz/check", { method: "POST", body: { index: 0, value: "绝不正确的答案_xyz" } });
+  const wrong = await call("/api/quiz/check", {
+    method: "POST",
+    body: { index: 0, value: "绝不正确的答案_xyz" },
+  });
   assert.equal(wrong.status, 200);
   assert.equal(wrong.data.correct, false, "错误文本应判错");
 });
@@ -182,10 +192,17 @@ test("畸形 Host 头不再打死进程（CRITICAL 远程 DoS 回归）", async 
     const sock = net.connect(port, "127.0.0.1", () => {
       sock.write("GET / HTTP/1.1\r\nHost: a b\r\nConnection: close\r\n\r\n");
     });
-    sock.on("data", () => {/* 有响应最好，没有也不算失败 */});
+    sock.on("data", () => {
+      /* 有响应最好，没有也不算失败 */
+    });
     sock.on("close", resolve);
     sock.on("error", resolve); // ECONNRESET 也算正常终止
-    setTimeout(() => { try { sock.destroy(); } catch {} resolve(); }, 1500);
+    setTimeout(() => {
+      try {
+        sock.destroy();
+      } catch {}
+      resolve();
+    }, 1500);
   });
 
   // 关键断言：进程还活着，后续合法请求能正常拿到 200。
@@ -198,20 +215,20 @@ test("登录连续失败 5 次后第 6 次返回 429，锁定期间正确密码�
   for (let i = 0; i < 5; i += 1) {
     const result = await call("/api/login", {
       method: "POST",
-      body: { username: "ratelimit", password: "wrong-pwd" }
+      body: { username: "ratelimit", password: "wrong-pwd" },
     });
     assert.equal(result.status, 401, `第 ${i + 1} 次错误密码应为 401`);
   }
 
   const sixth = await call("/api/login", {
     method: "POST",
-    body: { username: "ratelimit", password: "wrong-pwd" }
+    body: { username: "ratelimit", password: "wrong-pwd" },
   });
   assert.equal(sixth.status, 429, "第 6 次应触发限流返回 429");
 
   const correctDuringLock = await call("/api/login", {
     method: "POST",
-    body: { username: "ratelimit", password: "ratelimit-pwd" }
+    body: { username: "ratelimit", password: "ratelimit-pwd" },
   });
   assert.equal(correctDuringLock.status, 429, "锁定期间即使密码正确也应返回 429");
 });
@@ -221,14 +238,14 @@ test("base64 严格校验：非法与空内容返回 400", async () => {
 
   const illegal = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "hw-01.txt", contentBase64: "@@@" }
+    body: { courseId: "py", fileName: "hw-01.txt", contentBase64: "@@@" },
   });
   assert.equal(illegal.status, 400, "非法 base64 应返回 400");
   assert.match(illegal.data.error, /base64/);
 
   const empty = await call("/api/upload", {
     method: "POST",
-    body: { courseId: "py", fileName: "hw-01.txt", contentBase64: "" }
+    body: { courseId: "py", fileName: "hw-01.txt", contentBase64: "" },
   });
   assert.equal(empty.status, 400, "空 base64 应返回 400");
   assert.match(empty.data.error, /缺少文件内容/);
@@ -238,7 +255,7 @@ test("登录 Cookie 默认携带 Secure 标记", async () => {
   cookie = "";
   const result = await call("/api/login", {
     method: "POST",
-    body: { username: "admin", password: "admin-pwd" }
+    body: { username: "admin", password: "admin-pwd" },
   });
   assert.equal(result.status, 200);
   const setCookie = result.headers.get("set-cookie");
@@ -265,7 +282,11 @@ test("口令命中 git 历史里公开过的值：验对也拒绝登录（403）
   const blocked = await login("legacy", "admin2026");
 
   assert.equal(blocked.status, 403, "泄露口令不该换到会话");
-  assert.match(String(blocked.data && blocked.data.error || ""), /默认密码/, "要告诉管理员怎么修");
+  assert.match(
+    String((blocked.data && blocked.data.error) || ""),
+    /默认密码/,
+    "要告诉管理员怎么修",
+  );
   assert.equal(cookie, "", "403 不应带 Set-Cookie");
 
   const ok = await login("student", "student-pwd");

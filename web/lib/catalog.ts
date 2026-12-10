@@ -11,14 +11,17 @@ function countTopic(topic) {
   return {
     single: (topic.single || []).length,
     judge: (topic.judge || []).length,
-    fill: (topic.fill || []).length
+    fill: (topic.fill || []).length,
   };
 }
 
 function summarize(topics) {
   return {
     topicCount: topics.length,
-    questionTotal: topics.reduce((total, topic) => total + topic.single + topic.judge + topic.fill, 0)
+    questionTotal: topics.reduce(
+      (total, topic) => total + topic.single + topic.judge + topic.fill,
+      0,
+    ),
   };
 }
 
@@ -29,7 +32,7 @@ function deriveTopicOrder(bank) {
   const config = bank._config || {};
   return Array.isArray(config.topicOrder) && config.topicOrder.length
     ? config.topicOrder
-    : Object.keys(bank).filter(key => key !== "_config");
+    : Object.keys(bank).filter((key) => key !== "_config");
 }
 
 // 直接从仓库的 data/topic-*.ts 构建课程清单（构建脚本与开发态回退共用这一份逻辑）。
@@ -40,10 +43,10 @@ function buildCatalogFromRepo() {
 
   return fs
     .readdirSync(REPO_DATA_DIR)
-    .filter(file => /^topic-.*\.ts$/.test(file))
-    .map(file => file.replace(/^topic-/, "").replace(/\.ts$/, ""))
+    .filter((file) => /^topic-.*\.ts$/.test(file))
+    .map((file) => file.replace(/^topic-/, "").replace(/\.ts$/, ""))
     .sort()
-    .map(id => {
+    .map((id) => {
       const bank = loadTopicBank(id);
       const config = bank._config || {};
       const nameMap = config.topicNameMap || {};
@@ -53,15 +56,15 @@ function buildCatalogFromRepo() {
       const bankSlice = {};
 
       declaredKeys
-        .filter(key => isTopicBank(bank[key]))
-        .forEach(key => {
+        .filter((key) => isTopicBank(bank[key]))
+        .forEach((key) => {
           const counts = countTopic(bank[key]);
           if (counts.single + counts.judge + counts.fill === 0) return;
           topics.push(Object.assign({ key, name: nameMap[key] || key }, counts));
           bankSlice[key] = {
             single: bank[key].single || [],
             judge: bank[key].judge || [],
-            fill: bank[key].fill || []
+            fill: bank[key].fill || [],
           };
         });
 
@@ -69,7 +72,7 @@ function buildCatalogFromRepo() {
         id,
         title: config.title || id.toUpperCase(),
         topics,
-        bank: bankSlice
+        bank: bankSlice,
       };
     });
 }
@@ -78,5 +81,5 @@ module.exports = {
   buildCatalogFromRepo,
   deriveTopicOrder,
   isTopicBank,
-  summarize
+  summarize,
 };

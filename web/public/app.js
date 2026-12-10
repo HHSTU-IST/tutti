@@ -1,15 +1,18 @@
-const el = id => document.getElementById(id);
+const el = (id) => document.getElementById(id);
 
 const TYPE_LABELS = {
   all: "全部",
   single: "单选",
   judge: "判断",
-  fill: "填空"
+  fill: "填空",
 };
 
 const VIEWS = ["login-view", "courses-view", "topics-view", "quiz-view", "summary-view"];
 
-const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
+const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
 const state = {
   user: null,
@@ -26,7 +29,7 @@ const state = {
   // 请求进行中标记：挡住判题的重复提交。
   answering: false,
   // 上传规则被改过但还没保存，离开前要确认。
-  rulesDirty: false
+  rulesDirty: false,
 };
 
 async function api(path        , options      = {}) {
@@ -34,7 +37,7 @@ async function api(path        , options      = {}) {
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     ...options,
-    body: options.body ? JSON.stringify(options.body) : undefined
+    body: options.body ? JSON.stringify(options.body) : undefined,
   });
 
   let data = null;
@@ -106,7 +109,7 @@ function buildUrl(viewId) {
 
 function show(viewId        , options      = {}) {
   state.view = viewId;
-  VIEWS.forEach(id => {
+  VIEWS.forEach((id) => {
     el(id).hidden = id !== viewId;
   });
 
@@ -141,7 +144,7 @@ function confirmLeaveQuiz() {
 function syncChipGroup(container, entries, activeValue, onSelect) {
   if (container.children.length !== entries.length) {
     container.replaceChildren(
-      ...entries.map(entry => {
+      ...entries.map((entry) => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "chip";
@@ -149,7 +152,7 @@ function syncChipGroup(container, entries, activeValue, onSelect) {
         chip.textContent = entry.label;
         chip.addEventListener("click", () => onSelect(chip.dataset.value));
         return chip;
-      })
+      }),
     );
   }
 
@@ -163,35 +166,35 @@ function syncChipGroup(container, entries, activeValue, onSelect) {
 function renderChips() {
   syncChipGroup(
     el("count-chips"),
-    [10, 20, 30].map(count => ({ value: String(count), label: `${count} 题` })),
+    [10, 20, 30].map((count) => ({ value: String(count), label: `${count} 题` })),
     String(state.count),
-    value => {
+    (value) => {
       state.count = Number(value);
       renderChips();
       syncUrl();
-    }
+    },
   );
 
   syncChipGroup(
     el("type-chips"),
-    Object.keys(TYPE_LABELS).map(key => ({ value: key, label: TYPE_LABELS[key] })),
+    Object.keys(TYPE_LABELS).map((key) => ({ value: key, label: TYPE_LABELS[key] })),
     state.type,
-    value => {
+    (value) => {
       state.type = value;
       renderChips();
       syncUrl();
-    }
+    },
   );
 }
 
 function renderCourses(courses) {
   const hint = state.user.isAdmin
     ? "管理员账号：全部题库已解锁。"
-    : `已开通 ${courses.filter(course => course.unlocked).length} / ${courses.length} 个题库，未开通的题库不可进入。`;
+    : `已开通 ${courses.filter((course) => course.unlocked).length} / ${courses.length} 个题库，未开通的题库不可进入。`;
   el("courses-hint").textContent = hint;
 
   el("course-grid").replaceChildren(
-    ...courses.map(course => {
+    ...courses.map((course) => {
       const card = document.createElement("button");
       card.type = "button";
       card.className = `course-card${course.unlocked ? "" : " locked"}`;
@@ -224,7 +227,7 @@ function renderCourses(courses) {
       }
 
       return card;
-    })
+    }),
   );
 }
 
@@ -275,7 +278,7 @@ function renderUploads(uploads) {
   }
 
   el("upload-list").replaceChildren(
-    ...uploads.map(upload => {
+    ...uploads.map((upload) => {
       const item = document.createElement("li");
 
       const text = document.createElement("span");
@@ -289,17 +292,18 @@ function renderUploads(uploads) {
 
       item.append(text, remove);
       return item;
-    })
+    }),
   );
 }
 
 // 删掉盘上的文件不可恢复，先问一句再发请求；撤回后列表按服务端返回重拉，不做本地假删除。
 async function removeUpload(upload, button) {
-  if (!window.confirm(`将删除《${upload.originalName}》，删除后无法恢复，需要重新上传。确定删除？`)) return;
+  if (!window.confirm(`将删除《${upload.originalName}》，删除后无法恢复，需要重新上传。确定删除？`))
+    return;
 
   try {
     await withBusy(button, "删除中…", () =>
-      api(`/api/uploads/${encodeURIComponent(upload.id)}`, { method: "DELETE" })
+      api(`/api/uploads/${encodeURIComponent(upload.id)}`, { method: "DELETE" }),
     );
     await loadUploads();
     flash(el("upload-msg"), "已删除。", "ok");
@@ -311,7 +315,7 @@ async function removeUpload(upload, button) {
 async function loadUploads() {
   try {
     const data = await api("/api/uploads");
-    renderUploads(data.uploads.filter(upload => upload.courseId === state.course.id));
+    renderUploads(data.uploads.filter((upload) => upload.courseId === state.course.id));
   } catch (error) {
     renderUploads([]);
     flash(el("upload-msg"), error.message);
@@ -353,7 +357,7 @@ async function openCourse(courseId, options = {}) {
 
 function renderTopics() {
   el("topic-list").replaceChildren(
-    ...state.topics.map(topic => {
+    ...state.topics.map((topic) => {
       const total = topic.single + topic.judge + topic.fill;
       const card = document.createElement("button");
       card.type = "button";
@@ -370,7 +374,7 @@ function renderTopics() {
       card.append(title, meta);
       card.addEventListener("click", () => startQuiz(topic.key));
       return card;
-    })
+    }),
   );
 }
 
@@ -386,8 +390,8 @@ async function startQuiz(topicKey, options = {}) {
     const data = await withBusy(el("retry-btn"), "组卷中…", () =>
       api("/api/quiz", {
         method: "POST",
-        body: { courseId: state.course.id, topicKey, count: state.count, types }
-      })
+        body: { courseId: state.course.id, topicKey, count: state.count, types },
+      }),
     );
     state.questions = data.questions;
     renderQuestion();
@@ -439,7 +443,7 @@ function renderQuestion() {
   fillBox.hidden = true;
   optionsBox.hidden = false;
 
-  question.options.forEach(option => {
+  question.options.forEach((option) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "option-btn";
@@ -465,7 +469,7 @@ async function submitAnswer(value, button) {
   try {
     const result = await api("/api/quiz/check", {
       method: "POST",
-      body: { index: state.index, value }
+      body: { index: state.index, value },
     });
 
     if (result.correct) state.correct += 1;
@@ -501,7 +505,10 @@ function questionLocked() {
 // 对错不能只靠颜色：给按钮补一句读屏能听到的说明。
 function markOption(button, kind) {
   button.classList.add(kind);
-  button.setAttribute("aria-label", `${button.textContent}（${kind === "correct" ? "正确答案" : "你的选择，错误"}）`);
+  button.setAttribute(
+    "aria-label",
+    `${button.textContent}（${kind === "correct" ? "正确答案" : "你的选择，错误"}）`,
+  );
 }
 
 function showResult(result, question, button) {
@@ -604,7 +611,7 @@ async function restoreFromUrl() {
   else show("topics-view", { fromHistory: true });
 }
 
-el("login-form").addEventListener("submit", async event => {
+el("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const error = el("login-error");
   error.hidden = true;
@@ -613,8 +620,8 @@ el("login-form").addEventListener("submit", async event => {
     await withBusy(el("login-btn"), "登录中…", () =>
       api("/api/login", {
         method: "POST",
-        body: { username: el("username").value, password: el("password").value }
-      })
+        body: { username: el("username").value, password: el("password").value },
+      }),
     );
     await loadMe();
   } catch (loginError) {
@@ -646,7 +653,7 @@ el("back-to-courses").addEventListener("click", () => {
   openCourses();
 });
 
-el("rules-form").addEventListener("submit", async event => {
+el("rules-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const message = el("rules-msg");
   message.hidden = true;
@@ -656,12 +663,15 @@ el("rules-form").addEventListener("submit", async event => {
       api("/api/settings/upload", {
         method: "PUT",
         body: {
-          allowedExtensions: el("rule-ext").value.split(",").map(item => item.trim()).filter(Boolean),
+          allowedExtensions: el("rule-ext")
+            .value.split(",")
+            .map((item) => item.trim())
+            .filter(Boolean),
           filenamePattern: el("rule-pattern").value,
           filenameHint: el("rule-hint").value,
-          maxSizeMb: Number(el("rule-size").value)
-        }
-      })
+          maxSizeMb: Number(el("rule-size").value),
+        },
+      }),
     );
     state.rules = data.rules;
     state.rulesDirty = false;
@@ -674,7 +684,7 @@ el("rules-form").addEventListener("submit", async event => {
 });
 
 // 规则表单一改就标记「未保存」，切视图或关页面前会拦一下。
-["rule-ext", "rule-pattern", "rule-hint", "rule-size"].forEach(id => {
+["rule-ext", "rule-pattern", "rule-hint", "rule-size"].forEach((id) => {
   el(id).addEventListener("input", () => {
     state.rulesDirty = true;
   });
@@ -691,20 +701,23 @@ el("upload-btn").addEventListener("click", async () => {
   }
 
   try {
-    const base64 = await withBusy(el("upload-btn"), "读取中…", () =>
-      new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",").pop());
-        reader.onerror = () => reject(new Error("读取文件失败"));
-        reader.readAsDataURL(file);
-      })
+    const base64 = await withBusy(
+      el("upload-btn"),
+      "读取中…",
+      () =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",").pop());
+          reader.onerror = () => reject(new Error("读取文件失败"));
+          reader.readAsDataURL(file);
+        }),
     );
 
     await withBusy(el("upload-btn"), "上传中…", () =>
       api("/api/upload", {
         method: "POST",
-        body: { courseId: state.course.id, fileName: file.name, contentBase64: base64 }
-      })
+        body: { courseId: state.course.id, fileName: file.name, contentBase64: base64 },
+      }),
     );
 
     input.value = "";
@@ -725,7 +738,7 @@ el("retry-btn").addEventListener("click", () => startQuiz(state.topicKey, { repl
 el("finish-btn").addEventListener("click", () => show("topics-view"));
 
 el("fill-submit").addEventListener("click", () => submitAnswer(el("fill-input").value, null));
-el("fill-input").addEventListener("keydown", event => {
+el("fill-input").addEventListener("keydown", (event) => {
   if (event.key === "Enter") submitAnswer(el("fill-input").value, null);
 });
 
@@ -747,7 +760,7 @@ window.addEventListener("popstate", async () => {
 });
 
 // 练习做一半或规则没保存时关页面，交给浏览器弹确认。
-window.addEventListener("beforeunload", event => {
+window.addEventListener("beforeunload", (event) => {
   if (!state.rulesDirty && !quizInProgress()) return;
   event.preventDefault();
   event.returnValue = "";

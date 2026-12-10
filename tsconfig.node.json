@@ -8,9 +8,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "moduleDetection": "force",
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
   "include": [
     "scripts/**/*.ts",

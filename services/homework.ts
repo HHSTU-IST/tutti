@@ -52,7 +52,10 @@ export async function uploadHomeworkFile(input: {
   if (!check.ok) throw new Error(check.error);
 
   const storedName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${check.safeName}`;
-  const fileID = await uploadToCloud(`${HOMEWORK_FOLDER}/${input.courseId}/${storedName}`, input.filePath);
+  const fileID = await uploadToCloud(
+    `${HOMEWORK_FOLDER}/${input.courseId}/${storedName}`,
+    input.filePath,
+  );
   const record: HomeworkUploadRecord = {
     courseId: input.courseId,
     wechatOpenId: input.wechatOpenId,
@@ -60,7 +63,7 @@ export async function uploadHomeworkFile(input: {
     storedName,
     fileID,
     sizeBytes: Number(input.sizeBytes) || 0,
-    uploadedAt: new Date().toISOString()
+    uploadedAt: new Date().toISOString(),
   };
 
   const saved = await getCollection().add({ data: record as unknown as Record<string, unknown> });
@@ -69,14 +72,17 @@ export async function uploadHomeworkFile(input: {
 }
 
 /** 只列自己的记录：集合权限是「仅创建者可读写」，但查询条件里也写死 openid，双保险。 */
-export async function listHomeworkUploads(wechatOpenId: string, courseId: string): Promise<HomeworkUploadRecord[]> {
+export async function listHomeworkUploads(
+  wechatOpenId: string,
+  courseId: string,
+): Promise<HomeworkUploadRecord[]> {
   if (!canUseCloudStorage() || !wechatOpenId) return [];
 
-  const result = await getCollection()
+  const result = (await getCollection()
     .where({ wechatOpenId, courseId })
     .orderBy("uploadedAt", "desc")
     .limit(LIST_LIMIT)
-    .get() as { data: HomeworkUploadRecord[] };
+    .get()) as { data: HomeworkUploadRecord[] };
 
   return result.data || [];
 }
@@ -93,7 +99,7 @@ export async function listHomeworkUploads(wechatOpenId: string, courseId: string
  */
 export async function deleteHomeworkUpload(
   record: HomeworkUploadRecord,
-  wechatOpenId: string
+  wechatOpenId: string,
 ): Promise<void> {
   if (!canUseCloudStorage()) throw new Error("当前未开启作业上传，请联系管理员");
   if (!record._id) throw new Error("这条记录缺少文档 id，无法删除");
@@ -123,7 +129,7 @@ function uploadToCloud(cloudPath: string, filePath: string): Promise<string> {
       },
       fail(error) {
         reject(new Error(error.errMsg || "上传到云存储失败"));
-      }
+      },
     });
   });
 }
@@ -137,7 +143,7 @@ function deleteCloudFiles(fileList: string[]): Promise<void> {
       },
       fail(error) {
         reject(new Error(error.errMsg || "删除云存储文件失败"));
-      }
+      },
     });
   });
 }

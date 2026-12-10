@@ -10,12 +10,16 @@ const accountsPath = path.join(rootDir, "accounts.json");
 process.env.TUTTI_ACCOUNTS_PATH = accountsPath;
 process.env.TUTTI_COOKIE_SECURE = "0";
 
-const CACHED_MODULES = ["../web/lib/data-dir.ts", "../web/lib/auth.ts", "../web/lib/upload-rules.ts"];
+const CACHED_MODULES = [
+  "../web/lib/data-dir.ts",
+  "../web/lib/auth.ts",
+  "../web/lib/upload-rules.ts",
+];
 
 // 会话存储模式与数据目录都在模块加载时读取，所以每次「换配置」都要清缓存重新加载，
 // 正好也用来模拟进程重启。
 function loadFresh(dataDir, store) {
-  CACHED_MODULES.forEach(target => delete require.cache[require.resolve(target)]);
+  CACHED_MODULES.forEach((target) => delete require.cache[require.resolve(target)]);
   process.env.TUTTI_DATA_DIR = dataDir;
   if (store) process.env.TUTTI_SESSION_STORE = store;
   else delete process.env.TUTTI_SESSION_STORE;
@@ -24,7 +28,7 @@ function loadFresh(dataDir, store) {
 
   return {
     auth: require("../web/lib/auth.ts"),
-    uploadRules: require("../web/lib/upload-rules.ts")
+    uploadRules: require("../web/lib/upload-rules.ts"),
   };
 }
 
@@ -43,9 +47,11 @@ function makeUser(auth, username, password, role, courses) {
 
 test.after(() => {
   fs.rmSync(rootDir, { recursive: true, force: true });
-  ["TUTTI_DATA_DIR", "TUTTI_SESSION_STORE", "TUTTI_RULES_PATH", "TUTTI_UPLOADS_DIR"].forEach(key => {
-    delete process.env[key];
-  });
+  ["TUTTI_DATA_DIR", "TUTTI_SESSION_STORE", "TUTTI_RULES_PATH", "TUTTI_UPLOADS_DIR"].forEach(
+    (key) => {
+      delete process.env[key];
+    },
+  );
 });
 
 test("会话落盘：进程重启后登录态还在", () => {
@@ -109,10 +115,12 @@ test("非法会话 id（路径穿越写法）直接视为未登录", () => {
   const dataDir = path.join(rootDir, "case-token");
   const auth = loadFresh(dataDir, "file").auth;
 
-  ["../../data/accounts.json", "..\\..\\data\\accounts.json", "not-a-token", ""].forEach(token => {
-    assert.equal(auth.getSession(token), null, `非法 id "${token}" 不应命中会话`);
-    assert.equal(auth.destroySession(token), false);
-  });
+  ["../../data/accounts.json", "..\\..\\data\\accounts.json", "not-a-token", ""].forEach(
+    (token) => {
+      assert.equal(auth.getSession(token), null, `非法 id "${token}" 不应命中会话`);
+      assert.equal(auth.destroySession(token), false);
+    },
+  );
 });
 
 test("上传规则与作业文件落在 TUTTI_DATA_DIR 下", async () => {
@@ -126,7 +134,7 @@ test("上传规则与作业文件落在 TUTTI_DATA_DIR 下", async () => {
     allowedExtensions: [".pdf"],
     filenamePattern: "^hw-\\d{2}\\.pdf$",
     filenameHint: "hw-两位数字.pdf",
-    maxSizeMb: 5
+    maxSizeMb: 5,
   });
   assert.deepEqual(saved.allowedExtensions, [".pdf"]);
   assert.ok(fs.existsSync(path.join(dataDir, "upload-rules.json")), "规则应写进数据目录");
@@ -136,23 +144,37 @@ test("上传规则与作业文件落在 TUTTI_DATA_DIR 下", async () => {
     username: "student",
     fileName: "hw-01.pdf",
     sizeBytes: 3,
-    content: Buffer.from("abc")
+    content: Buffer.from("abc"),
   });
-  assert.ok(fs.existsSync(path.join(dataDir, "uploads", record.storedName)), "作业应落进数据目录的 uploads/");
+  assert.ok(
+    fs.existsSync(path.join(dataDir, "uploads", record.storedName)),
+    "作业应落进数据目录的 uploads/",
+  );
 });
 
 test("Node 版本要求：engines、常量与 README 三处一致", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "../web/package.json"), "utf8"));
   const { MIN_NODE_VERSION, checkNodeVersion } = require("../web/lib/node-version.ts");
 
-  assert.equal(pkg.engines.node, `>=${MIN_NODE_VERSION}`, "web/package.json 的 engines 必须与常量一致");
+  assert.equal(
+    pkg.engines.node,
+    `>=${MIN_NODE_VERSION}`,
+    "web/package.json 的 engines 必须与常量一致",
+  );
   assert.match(MIN_NODE_VERSION, /^22\./, "项目统一要求 Node 22");
 
   const readme = fs.readFileSync(path.join(__dirname, "../README.md"), "utf8");
-  assert.ok(readme.includes(MIN_NODE_VERSION), `README 里应写明要求的 Node 版本 ${MIN_NODE_VERSION}`);
+  assert.ok(
+    readme.includes(MIN_NODE_VERSION),
+    `README 里应写明要求的 Node 版本 ${MIN_NODE_VERSION}`,
+  );
 
   assert.equal(checkNodeVersion(MIN_NODE_VERSION).ok, true);
-  assert.equal(checkNodeVersion("22.5.0").ok, false, "22.6 以下缺少 stripTypeScriptTypes，必须判不达标");
+  assert.equal(
+    checkNodeVersion("22.5.0").ok,
+    false,
+    "22.6 以下缺少 stripTypeScriptTypes，必须判不达标",
+  );
   assert.equal(checkNodeVersion("18.20.4").ok, false);
   assert.equal(checkNodeVersion("24.21.0").ok, true);
   assert.equal(checkNodeVersion().ok, true, "跑测试的 Node 应满足项目要求");
@@ -181,19 +203,21 @@ test("默认密码自检能检出 admin2026，改掉后放行", () => {
 
   writeAccounts([
     makeUser(auth, "admin", "admin2026", "admin", []),
-    makeUser(auth, "demo", "demo-pwd", "user", ["py"])
+    makeUser(auth, "demo", "demo-pwd", "user", ["py"]),
   ]);
-  assert.deepEqual(auth.findUsersWithDefaultPassword(), ["admin"], "应只检出仍在用默认密码的 admin");
+  assert.deepEqual(
+    auth.findUsersWithDefaultPassword(),
+    ["admin"],
+    "应只检出仍在用默认密码的 admin",
+  );
 
   writeAccounts([
     makeUser(auth, "admin", "Zr7k-mQ2vB9p", "admin", []),
-    makeUser(auth, "demo", "Xc4n-Wt8sL3d", "user", ["py"])
+    makeUser(auth, "demo", "Xc4n-Wt8sL3d", "user", ["py"]),
   ]);
   assert.deepEqual(auth.findUsersWithDefaultPassword(), [], "换掉密码后不应再告警");
 
   // 泄露的是口令值不是用户名：别的账号用了同一个值也要被检出。
-  writeAccounts([
-    makeUser(auth, "teacher", "demo2026", "user", ["py"])
-  ]);
+  writeAccounts([makeUser(auth, "teacher", "demo2026", "user", ["py"])]);
   assert.deepEqual(auth.findUsersWithDefaultPassword(), ["teacher"], "按口令值检出，不看用户名");
 });

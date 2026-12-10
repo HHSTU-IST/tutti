@@ -18,7 +18,7 @@ const DEVELOPMENT_RUNTIME_CONFIG: RuntimeConfig = {
   enableCloudDatabase: false,
   // 本地没有云环境，传不上去，入口留着只会让人以为坏了。
   enableHomeworkUpload: false,
-  cloudEnv: ""
+  cloudEnv: "",
 };
 
 const PRODUCTION_RUNTIME_CONFIG: RuntimeConfig = {
@@ -30,7 +30,7 @@ const PRODUCTION_RUNTIME_CONFIG: RuntimeConfig = {
   // 作业上传需要云存储：集合与存储权限要在云开发控制台建好，见部署清单。
   enableHomeworkUpload: true,
   // 多环境时填入云开发环境 ID；留空走默认环境。
-  cloudEnv: ""
+  cloudEnv: "",
 };
 
 function resolveEnvVersion(): string {

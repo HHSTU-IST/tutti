@@ -1,11 +1,13 @@
 // require 由 @types/node 提供（含 main/cache/resolve）。
 
-declare function App<T extends object>(options: T & {
-  onLaunch?(): void;
-  onShow?(options?: Record<string, unknown>): void;
-  onHide?(): void;
-  onError?(error: string): void;
-}): void;
+declare function App<T extends object>(
+  options: T & {
+    onLaunch?(): void;
+    onShow?(options?: Record<string, unknown>): void;
+    onHide?(): void;
+    onError?(error: string): void;
+  },
+): void;
 
 declare function getApp<T extends object = { globalData?: Record<string, unknown> }>(): T;
 
@@ -35,10 +37,7 @@ interface PageThis<TData> {
   setData(data: Partial<TData>, callback?: () => void): void;
 }
 
-declare function Page<
-  TData extends object,
-  TCustom extends object = Record<string, never>
->(
+declare function Page<TData extends object, TCustom extends object = Record<string, never>>(
   options: TCustom & {
     data: TData;
     onLoad?(options: Record<string, string | undefined>): void;
@@ -54,7 +53,7 @@ declare function Page<
       path?: string;
       imageUrl?: string;
     };
-  } & ThisType<PageThis<TData> & TCustom>
+  } & ThisType<PageThis<TData> & TCustom>,
 ): void;
 
 declare namespace wx {
@@ -181,13 +180,15 @@ declare namespace wx {
    * 唤起「发送文件」面板，把文件转发给好友或文件传输助手。
    * 基础库低的客户端没有这个接口，所以声明成可选，调用前要判一下。
    */
-  const shareFileMessage: ((options: {
-    filePath: string;
-    fileName?: string;
-    success?(result: GeneralCallbackResult): void;
-    fail?(error: GeneralCallbackResult): void;
-    complete?(): void;
-  }) => void) | undefined;
+  const shareFileMessage:
+    | ((options: {
+        filePath: string;
+        fileName?: string;
+        success?(result: GeneralCallbackResult): void;
+        fail?(error: GeneralCallbackResult): void;
+        complete?(): void;
+      }) => void)
+    | undefined;
 
   namespace cloud {
     function init(options?: { env?: string; traceUser?: boolean }): void;

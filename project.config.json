@@ -13,9 +13,7 @@
       "disablePlugins": [],
       "outputPath": ""
     },
-    "useCompilerPlugins": [
-      "typescript"
-    ],
+    "useCompilerPlugins": ["typescript"],
     "minifyWXML": true,
     "compileWorklet": false,
     "uploadWithSourceMap": true,

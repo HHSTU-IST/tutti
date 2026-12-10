@@ -12,7 +12,7 @@ export function defaultUploadRules(): UploadRules {
     allowedExtensions: [".pdf", ".docx"],
     maxSizeMb: 10,
     filenamePattern: "^[^_\\\\/]+_[^_\\\\/]+_[a-z]{2}\\.(?:pdf|docx)$",
-    filenameHint: "学号_姓名_课程代码，例如 2023010101_张三_py.pdf"
+    filenameHint: "学号_姓名_课程代码，例如 2023010101_张三_py.pdf",
   };
 }
 
@@ -25,7 +25,7 @@ export function describeUploadRules(rules: UploadRules): {
   return {
     extensionsText: rules.allowedExtensions.join("、"),
     maxSizeText: `${rules.maxSizeMb} MB`,
-    filenameHint: rules.filenameHint
+    filenameHint: rules.filenameHint,
   };
 }
 
@@ -35,7 +35,11 @@ export function describeUploadRules(rules: UploadRules): {
  * 网页端这道校验在服务端（改前端绕不过）；小程序是直传云存储，客户端这道就是唯一一道，
  * 所以规则与文案都跟 `web/lib/upload-rules.ts` 的 `checkFile` 保持一致。
  */
-export function checkHomeworkFile(fileName: string, sizeBytes: number, rules: UploadRules): UploadCheckResult {
+export function checkHomeworkFile(
+  fileName: string,
+  sizeBytes: number,
+  rules: UploadRules,
+): UploadCheckResult {
   const name = String(fileName || "");
   const base = name.split(/[\\/]/).pop() || "";
 
@@ -54,7 +58,7 @@ export function checkHomeworkFile(fileName: string, sizeBytes: number, rules: Up
       ok: false,
       error: `不支持的文件格式 ${extension || "（无扩展名）"}，仅允许 ${rules.allowedExtensions.join("、")}`,
       extension,
-      safeName: base
+      safeName: base,
     };
   }
 
@@ -64,7 +68,7 @@ export function checkHomeworkFile(fileName: string, sizeBytes: number, rules: Up
       ok: false,
       error: `文件超过 ${rules.maxSizeMb} MB 上限`,
       extension,
-      safeName: base
+      safeName: base,
     };
   }
 
@@ -73,7 +77,7 @@ export function checkHomeworkFile(fileName: string, sizeBytes: number, rules: Up
       ok: false,
       error: rules.filenameHint ? `文件名不符合要求：${rules.filenameHint}` : "文件名不符合要求",
       extension,
-      safeName: base
+      safeName: base,
     };
   }
 
@@ -82,7 +86,7 @@ export function checkHomeworkFile(fileName: string, sizeBytes: number, rules: Up
     error: "",
     extension,
     // 落进云存储前把非法字符换成下划线，避免存储路径里出现奇怪字符。
-    safeName: base.replace(/[\\/:*?"<>|\s]+/g, "_")
+    safeName: base.replace(/[\\/:*?"<>|\s]+/g, "_"),
   };
 }
 

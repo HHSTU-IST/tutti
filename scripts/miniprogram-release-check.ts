@@ -34,7 +34,7 @@ const REQUIRED_IGNORES = [
   ["folder", CLOUD_FUNCTION_ROOT],
   ["suffix", ".md"],
   ["suffix", ".cjs"],
-  ["suffix", ".py"]
+  ["suffix", ".py"],
 ];
 
 const MANUAL_ITEMS = [
@@ -42,7 +42,7 @@ const MANUAL_ITEMS = [
   "云开发控制台已建集合 user_profiles，权限设为「仅创建者可读写」",
   "开启作业上传时：云开发控制台另建集合 homework_uploads（权限「仅创建者可读写」），云存储权限保持「所有用户可读、仅创建者可写」",
   "cloudfunctions/login 已上传到云开发：开发者工具里右键该目录 →「上传并部署：云端安装依赖」",
-  "学员的开通情况已在 user_profiles 里置好：把该用户文档的 agents.<课程> 改成 true（改完让学员重新登录）"
+  "学员的开通情况已在 user_profiles 里置好：把该用户文档的 agents.<课程> 改成 true（改完让学员重新登录）",
 ];
 
 const reporter = createReporter({ manual: MANUAL_ITEMS });
@@ -75,7 +75,7 @@ function parseRuntimeConfigBlock(source, blockName) {
   const body = source.slice(open, end < 0 ? source.length : end);
   const config: any = {};
 
-  Array.from(body.matchAll(/^\s*(\w+):\s*(?:"([^"]*)"|(true|false))/gm)).forEach(match => {
+  Array.from(body.matchAll(/^\s*(\w+):\s*(?:"([^"]*)"|(true|false))/gm)).forEach((match) => {
     config[match[1]] = match[2] !== undefined ? match[2] : match[3] === "true";
   });
 
@@ -83,9 +83,16 @@ function parseRuntimeConfigBlock(source, blockName) {
 }
 
 function checkProductionConfig() {
-  const config = parseRuntimeConfigBlock(readText(RUNTIME_CONFIG_PATH), "PRODUCTION_RUNTIME_CONFIG");
+  const config = parseRuntimeConfigBlock(
+    readText(RUNTIME_CONFIG_PATH),
+    "PRODUCTION_RUNTIME_CONFIG",
+  );
   if (!config) {
-    report("fail", "生产配置可解析", "没在 services/runtime-config.ts 里找到 PRODUCTION_RUNTIME_CONFIG");
+    report(
+      "fail",
+      "生产配置可解析",
+      "没在 services/runtime-config.ts 里找到 PRODUCTION_RUNTIME_CONFIG",
+    );
     return;
   }
 
@@ -95,7 +102,7 @@ function checkProductionConfig() {
     "登录云函数名已填",
     functionName
       ? `PRODUCTION_RUNTIME_CONFIG.loginFunctionName = ${functionName}`
-      : "loginFunctionName 为空：线上调不到登录云函数，首页所有课程置灰"
+      : "loginFunctionName 为空：线上调不到登录云函数，首页所有课程置灰",
   );
 
   report(
@@ -103,7 +110,7 @@ function checkProductionConfig() {
     "生产不启用本地测试授权",
     config.enableLocalWechatTestLogin === false
       ? "enableLocalWechatTestLogin = false，开通只看云函数返回的 agents"
-      : "enableLocalWechatTestLogin 不是 false：线上会走本地测试授权，等于绕过付费，必须改回 false"
+      : "enableLocalWechatTestLogin 不是 false：线上会走本地测试授权，等于绕过付费，必须改回 false",
   );
 
   report(
@@ -111,7 +118,7 @@ function checkProductionConfig() {
     "生产启用云数据库",
     config.enableCloudDatabase === true
       ? "enableCloudDatabase = true"
-      : "enableCloudDatabase 不是 true：登录云函数调不到，答题统计与错题本也不会同步到 user_profiles"
+      : "enableCloudDatabase 不是 true：登录云函数调不到，答题统计与错题本也不会同步到 user_profiles",
   );
 
   report(
@@ -119,22 +126,23 @@ function checkProductionConfig() {
     "作业上传开关",
     config.enableHomeworkUpload === true
       ? "生产启用作业上传：课程卡片会出现「上传作业」入口，前提是云开发里已建好集合与云存储权限"
-      : "生产未开启作业上传：首页与课程页都不显示作业入口（要开就把 enableHomeworkUpload 改成 true）"
+      : "生产未开启作业上传：首页与课程页都不显示作业入口（要开就把 enableHomeworkUpload 改成 true）",
   );
 
   if (!config.cloudEnv) {
     report(
       "hint",
       "云环境 ID（cloudEnv）未填",
-      "留空会连默认云环境；多环境部署时填上环境 ID，否则可能写到别的环境的 user_profiles"
+      "留空会连默认云环境；多环境部署时填上环境 ID，否则可能写到别的环境的 user_profiles",
     );
   }
 }
 
 function checkAuthorizationSource() {
   const purchase = readText(PURCHASE_PATH);
-  const usesCloudLogin = /wx\.cloud\.callFunction\s*\(/.test(purchase)
-    && /RUNTIME_CONFIG\.loginFunctionName/.test(purchase);
+  const usesCloudLogin =
+    /wx\.cloud\.callFunction\s*\(/.test(purchase) &&
+    /RUNTIME_CONFIG\.loginFunctionName/.test(purchase);
   const localBranchGuarded = /RUNTIME_CONFIG\.enableLocalWechatTestLogin/.test(purchase);
 
   report(
@@ -142,16 +150,19 @@ function checkAuthorizationSource() {
     "生产授权走登录云函数",
     usesCloudLogin && localBranchGuarded
       ? "services/purchase.ts 的生产分支调 loginFunctionName 指定的云函数，本地测试分支被 enableLocalWechatTestLogin 开关包住"
-      : "purchase.ts 里没看到 wx.cloud.callFunction 调 loginFunctionName，或被开关约束的本地测试分支，生产开通来源无法确认"
+      : "purchase.ts 里没看到 wx.cloud.callFunction 调 loginFunctionName，或被开关约束的本地测试分支，生产开通来源无法确认",
   );
 
-  const enabled = Array.from(readText(ACCESS_PATH).matchAll(/^\s*(\w+):\s*true/gm), match => match[1]);
+  const enabled = Array.from(
+    readText(ACCESS_PATH).matchAll(/^\s*(\w+):\s*true/gm),
+    (match) => match[1],
+  );
   report(
     "hint",
     "本地测试开关（data/access.ts）",
     enabled.length
       ? `当前置为 true 的课程：${enabled.join("、")}。只在开发配置生效，生产由后台 agents 决定，不需要清空`
-      : "没有课程被置为 true"
+      : "没有课程被置为 true",
   );
 }
 
@@ -166,7 +177,7 @@ function checkCloudFunction() {
     "登录云函数已入库",
     hasIndex && hasPackage
       ? `${CLOUD_FUNCTION_ROOT}/login 有 index.js 与 package.json，上传时选「云端安装依赖」`
-      : `缺少 ${path.relative(APP_DIR, hasIndex ? loginPackage : loginIndex)}：云函数要在仓库里维护，才能在开发者工具里右键上传`
+      : `缺少 ${path.relative(APP_DIR, hasIndex ? loginPackage : loginIndex)}：云函数要在仓库里维护，才能在开发者工具里右键上传`,
   );
 
   const usesWxContext = hasIndex && /getWXContext\s*\(/.test(readText(loginIndex));
@@ -175,7 +186,7 @@ function checkCloudFunction() {
     "云函数用 getWXContext 取 openid",
     usesWxContext
       ? "cloudfunctions/login 用 cloud.getWXContext() 拿调用者 openid，不需要 AppSecret"
-      : "cloudfunctions/login 里没看到 getWXContext()，这样拿不到调用者 openid"
+      : "cloudfunctions/login 里没看到 getWXContext()，这样拿不到调用者 openid",
   );
 
   const cloudRoot = String((readJson(PROJECT_CONFIG_PATH) || {}).cloudfunctionRoot || "");
@@ -184,33 +195,39 @@ function checkCloudFunction() {
     "工程已声明 cloudfunctionRoot",
     cloudRoot
       ? `project.config.json 的 cloudfunctionRoot = ${cloudRoot}`
-      : "project.config.json 里没有 cloudfunctionRoot：开发者工具不会把 cloudfunctions/ 认成云函数目录"
+      : "project.config.json 里没有 cloudfunctionRoot：开发者工具不会把 cloudfunctions/ 认成云函数目录",
   );
 }
 
 function checkCloudDatabase() {
   const userDb = readText(USER_DB_PATH);
-  const collectionOk = new RegExp(`const\\s+USER_COLLECTION\\s*=\\s*"${USER_COLLECTION}"`).test(userDb);
+  const collectionOk = new RegExp(`const\\s+USER_COLLECTION\\s*=\\s*"${USER_COLLECTION}"`).test(
+    userDb,
+  );
   report(
     collectionOk ? "ok" : "fail",
     "云数据库集合名一致",
     collectionOk
       ? `services/user-db.ts 读写集合 ${USER_COLLECTION}`
-      : `services/user-db.ts 里的集合名不是 ${USER_COLLECTION}，与云开发控制台、README 会对不上`
+      : `services/user-db.ts 里的集合名不是 ${USER_COLLECTION}，与云开发控制台、README 会对不上`,
   );
 
   const cloudInit = /wx\.cloud\.init\(/.test(readText(APP_TS_PATH));
   report(
     cloudInit ? "ok" : "fail",
     "启动时初始化云环境",
-    cloudInit ? "app.ts 已调用 wx.cloud.init" : "app.ts 里没有 wx.cloud.init，读写云数据库会直接失败"
+    cloudInit
+      ? "app.ts 已调用 wx.cloud.init"
+      : "app.ts 里没有 wx.cloud.init，读写云数据库会直接失败",
   );
 
   const readmeOk = readText(README_PATH).includes(USER_COLLECTION);
   report(
     readmeOk ? "ok" : "fail",
     "README 与代码集合名一致",
-    readmeOk ? `README 里也写着 ${USER_COLLECTION}` : `README 里没提到 ${USER_COLLECTION}，文档与代码已经漂移`
+    readmeOk
+      ? `README 里也写着 ${USER_COLLECTION}`
+      : `README 里没提到 ${USER_COLLECTION}，文档与代码已经漂移`,
   );
 }
 
@@ -218,7 +235,9 @@ function checkCloudDatabase() {
 // 否则学员传上去的记录会散在没人认得的集合里。
 function checkHomeworkUpload() {
   const homework = readText(HOMEWORK_PATH);
-  const collectionOk = new RegExp(`const\\s+HOMEWORK_COLLECTION\\s*=\\s*"${HOMEWORK_COLLECTION}"`).test(homework);
+  const collectionOk = new RegExp(
+    `const\\s+HOMEWORK_COLLECTION\\s*=\\s*"${HOMEWORK_COLLECTION}"`,
+  ).test(homework);
   const readmeOk = readText(README_PATH).includes(HOMEWORK_COLLECTION);
 
   report(
@@ -226,7 +245,7 @@ function checkHomeworkUpload() {
     "作业上传集合名一致",
     collectionOk && readmeOk
       ? `services/homework.ts 与 README 都写着 ${HOMEWORK_COLLECTION}`
-      : "作业上传的集合名在 services/homework.ts 与 README 之间对不上，云开发控制台会不知道该建哪个集合"
+      : "作业上传的集合名在 services/homework.ts 与 README 之间对不上，云开发控制台会不知道该建哪个集合",
   );
 }
 
@@ -236,32 +255,37 @@ function checkProject() {
   report(
     appid ? "ok" : "fail",
     "appid 已填",
-    appid ? `project.config.json 的 appid = ${appid}（需确认属于你自己的小程序）` : "project.config.json 里没有 appid，上传会失败"
+    appid
+      ? `project.config.json 的 appid = ${appid}（需确认属于你自己的小程序）`
+      : "project.config.json 里没有 appid，上传会失败",
   );
 
   const ignore = (project.packOptions && project.packOptions.ignore) || [];
-  const keys = new Set(ignore.map(item => `${item.type}:${item.value}`));
+  const keys = new Set(ignore.map((item) => `${item.type}:${item.value}`));
   const missing = REQUIRED_IGNORES.filter(([type, value]) => !keys.has(`${type}:${value}`));
   report(
     missing.length ? "fail" : "ok",
     "上传包排除项齐全",
     missing.length
       ? `project.config.json 的 packOptions.ignore 缺少：${missing.map(([, value]) => value).join("、")}，不排除会把网页版、脚本、文档打进包`
-      : "web、scripts、docs、prompts、templates、outputs 与 .md / .cjs / .py 均已排除"
+      : "web、scripts、docs、prompts、templates、outputs 与 .md / .cjs / .py 均已排除",
   );
 
   const appJson = readJson(APP_JSON_PATH) || {};
   const pages = Array.isArray(appJson.pages) ? appJson.pages : [];
   const missingFiles = [];
-  pages.forEach(page => {
-    ["wxml", "ts"].forEach(extension => {
-      if (!fs.existsSync(path.join(APP_DIR, `${page}.${extension}`))) missingFiles.push(`${page}.${extension}`);
+  pages.forEach((page) => {
+    ["wxml", "ts"].forEach((extension) => {
+      if (!fs.existsSync(path.join(APP_DIR, `${page}.${extension}`)))
+        missingFiles.push(`${page}.${extension}`);
     });
   });
   report(
     pages.length && !missingFiles.length ? "ok" : "fail",
     "页面文件齐全",
-    missingFiles.length ? `缺少：${missingFiles.join("、")}` : `app.json 声明的 ${pages.length} 个页面都有 wxml 与 ts`
+    missingFiles.length
+      ? `缺少：${missingFiles.join("、")}`
+      : `app.json 声明的 ${pages.length} 个页面都有 wxml 与 ts`,
   );
 }
 

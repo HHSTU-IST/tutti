@@ -43,15 +43,22 @@ function stallPartialUpload(ms) {
       // 声称要传 1MB，实际只发 headers + 一小截 chunk，永不 end——就是 slow-loris。
       sock.write(
         "POST /api/upload HTTP/1.1\r\n" +
-        `Host: 127.0.0.1:${port}\r\n` +
-        "Content-Type: application/json\r\n" +
-        "Content-Length: 1048576\r\n" +
-        "Connection: keep-alive\r\n\r\n" +
-        "{\"partial\":"
+          `Host: 127.0.0.1:${port}\r\n` +
+          "Content-Type: application/json\r\n" +
+          "Content-Length: 1048576\r\n" +
+          "Connection: keep-alive\r\n\r\n" +
+          '{"partial":',
       );
     });
-    sock.on("error", () => {/* 被服务端超时掐掉属预期，忽略 */});
-    setTimeout(() => { try { sock.destroy(); } catch {} resolve(); }, ms);
+    sock.on("error", () => {
+      /* 被服务端超时掐掉属预期，忽略 */
+    });
+    setTimeout(() => {
+      try {
+        sock.destroy();
+      } catch {}
+      resolve();
+    }, ms);
   });
 }
 
@@ -59,11 +66,11 @@ function simpleGet(pathname) {
   return new Promise((resolve, reject) => {
     const req = require("node:http").request(
       { host: "127.0.0.1", port, path: pathname, method: "GET" },
-      res => {
+      (res) => {
         let body = "";
-        res.on("data", c => body += c);
+        res.on("data", (c) => (body += c));
         res.on("end", () => resolve({ status: res.statusCode, body }));
-      }
+      },
     );
     req.on("error", reject);
     req.end();
@@ -75,7 +82,7 @@ test("慢速上传只发半截 body 不会永久占用闸门：idle 超时后槽
   const stallPromise = stallPartialUpload(500);
 
   // 2) 等超过 TUTTI_BODY_TIMEOUT_MS(150ms) 的窗口，让服务端超时把 promise settle 掉。
-  await new Promise(r => setTimeout(r, 300));
+  await new Promise((r) => setTimeout(r, 300));
 
   // 3) 用一个不占闸门（非 /api/upload）的 GET 探测服务是否还活着（也验证 idle 计时没把主 socket 打挂）。
   const alive: any = await simpleGet("/api/health");
@@ -85,13 +92,18 @@ test("慢速上传只发半截 body 不会永久占用闸门：idle 超时后槽
   //    闸门仍满 → 503；闸门空 → 401（未登录）。修复前此处会拿到 503。
   const second: any = await new Promise((resolve, reject) => {
     const req = require("node:http").request(
-      { host: "127.0.0.1", port, path: "/api/upload", method: "POST",
-        headers: { "Content-Type": "application/json", "Content-Length": 2 } },
-      res => {
+      {
+        host: "127.0.0.1",
+        port,
+        path: "/api/upload",
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Content-Length": 2 },
+      },
+      (res) => {
         let body = "";
-        res.on("data", c => body += c);
+        res.on("data", (c) => (body += c));
         res.on("end", () => resolve({ status: res.statusCode, body }));
-      }
+      },
     );
     req.on("error", reject);
     req.end("{}");
@@ -99,8 +111,13 @@ test("慢速上传只发半截 body 不会永久占用闸门：idle 超时后槽
 
   await stallPromise;
 
-  assert.notEqual(second.status, 503,
-    `第二个上传请求不应拿到 503（闸门槽位应已被 idle 超时释放），实际 ${second.status}: ${second.body}`);
-  assert.ok(second.status === 401 || second.status === 403 || second.status === 400,
-    `未登录的上传应落 4xx，实际 ${second.status}`);
+  assert.notEqual(
+    second.status,
+    503,
+    `第二个上传请求不应拿到 503（闸门槽位应已被 idle 超时释放），实际 ${second.status}: ${second.body}`,
+  );
+  assert.ok(
+    second.status === 401 || second.status === 403 || second.status === 400,
+    `未登录的上传应落 4xx，实际 ${second.status}`,
+  );
 });

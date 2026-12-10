@@ -7,7 +7,7 @@ import {
   applyUserQuizSnapshot,
   getOrCreateUserProfile,
   resetQuizSnapshot,
-  saveQuizSnapshot
+  saveQuizSnapshot,
 } from "../../services/user-db";
 import {
   PracticeSection,
@@ -15,19 +15,19 @@ import {
   QuizBank,
   QuizQuestion,
   TopicItem,
-  WrongQuestionEntry
+  WrongQuestionEntry,
 } from "../../types/quiz-bank";
 import {
   buildAgentTopics,
   getAgentBank,
   getAgentCourse,
-  getAvailableAgentIds
+  getAvailableAgentIds,
 } from "../../services/registry";
 import {
   buildPracticeQueue,
   dedupeWrongQuestions,
   formatExplain,
-  upsertWrongQuestion
+  upsertWrongQuestion,
 } from "../../services/quiz-engine";
 
 type ErrorItem = WrongQuestionEntry;
@@ -100,7 +100,12 @@ interface QuizPageInstance {
   startPracticeByMode(event: MiniProgramTapEvent<{ mode?: string }>): void;
   startPractice(modeKey: string): void;
   startExam(): void;
-  launchPractice(modeKey: string, sections: PracticeSection[], topicKeys: string[], label: string): void;
+  launchPractice(
+    modeKey: string,
+    sections: PracticeSection[],
+    topicKeys: string[],
+    label: string,
+  ): void;
   nextPracticeQuestion(): void;
   finishPractice(): void;
   retryPractice(): void;
@@ -126,7 +131,10 @@ interface QuizPageInstance {
 }
 
 function normalizeAnswerText(value: string): string {
-  return String(value || "").trim().replace(/\s+/g, "").toLowerCase();
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, "")
+    .toLowerCase();
 }
 
 function formatRateText(rightNum: number, totalNum: number): string {
@@ -144,7 +152,11 @@ function formatExportTime(date: Date): string {
 
 // 文件名里的非法字符换成短横线（课程名是中文一般不会中招，顺手挡一下）。
 function sanitizeFileName(value: string): string {
-  return String(value || "").replace(/[\\/:*?"<>|]/g, "-").trim() || "错题本";
+  return (
+    String(value || "")
+      .replace(/[\\/:*?"<>|]/g, "-")
+      .trim() || "错题本"
+  );
 }
 
 /**
@@ -154,7 +166,7 @@ function sanitizeFileName(value: string): string {
 function describeCorrectAnswer(question: QuizQuestion, correctAnswer: string): string {
   if (question.type === "fill") return String(correctAnswer);
 
-  const option = question.options.find(item => item.value === correctAnswer);
+  const option = question.options.find((item) => item.value === correctAnswer);
   if (!option) return String(correctAnswer);
 
   return question.type === "judge" ? option.text : `${option.value}. ${option.text}`;
@@ -181,13 +193,13 @@ const PRACTICE_PRESETS: Record<string, PracticePreset> = {
   "topic-fill": { type: "fill", scope: "topic", label: "专题填空" },
   "random-single": { type: "single", scope: "all", label: "随机单选" },
   "random-judge": { type: "judge", scope: "all", label: "随机判断" },
-  "random-fill": { type: "fill", scope: "all", label: "随机填空" }
+  "random-fill": { type: "fill", scope: "all", label: "随机填空" },
 };
 
 const TYPE_LABELS: Record<QuestionType, string> = {
   single: "单选题",
   judge: "判断题",
-  fill: "填空题"
+  fill: "填空题",
 };
 
 // 只有「按专题出题」的三种方式需要先挑专题，试卷练习与随机练习都是整门课范围。
@@ -197,7 +209,7 @@ const TOPIC_SCOPED_ACTIONS = ["topic-single", "topic-judge", "topic-fill"];
 const EXAM_SECTIONS: PracticeSection[] = [
   { type: "single", count: 20, label: "单选题" },
   { type: "judge", count: 10, label: "判断题" },
-  { type: "fill", count: 10, label: "填空题" }
+  { type: "fill", count: 10, label: "填空题" },
 ];
 
 Page<QuizData, QuizPageInstance>({
@@ -239,7 +251,7 @@ Page<QuizData, QuizPageInstance>({
     summaryRight: 0,
     summaryTotal: 0,
     summaryWrong: 0,
-    summaryRateText: "0%"
+    summaryRateText: "0%",
   },
 
   bank: DEFAULT_BANK,
@@ -263,13 +275,13 @@ Page<QuizData, QuizPageInstance>({
     const deviceInfo = resolveDeviceInfo();
 
     this.setData({
-      platformClass: deviceInfo.platformClass
+      platformClass: deviceInfo.platformClass,
     });
   },
 
   goHome() {
     wx.redirectTo({
-      url: "/pages/index/index"
+      url: "/pages/index/index",
     });
   },
 
@@ -280,7 +292,7 @@ Page<QuizData, QuizPageInstance>({
         isReady: false,
         readyMessage: hasMissingProductionConfig()
           ? MISSING_CONFIG_MESSAGE
-          : (getLastLoginFailure() || "未读取到题库授权，请返回首页完成微信登录。")
+          : getLastLoginFailure() || "未读取到题库授权，请返回首页完成微信登录。",
       });
       return;
     }
@@ -292,7 +304,7 @@ Page<QuizData, QuizPageInstance>({
       this.userProfile = null;
       wx.showToast({
         title: "用户数据加载失败，已降级本地使用",
-        icon: "none"
+        icon: "none",
       });
     }
     // 课程由 URL 参数指定；必须校验授权，避免直接改参数进入未付费题库。
@@ -301,7 +313,7 @@ Page<QuizData, QuizPageInstance>({
       const course = getAgentCourse(kind);
       this.setData({
         isReady: false,
-        readyMessage: `「${course ? course.title : kind}」尚未开通，请返回课程列表选择已开通的题库。`
+        readyMessage: `「${course ? course.title : kind}」尚未开通，请返回课程列表选择已开通的题库。`,
       });
       return;
     }
@@ -315,7 +327,7 @@ Page<QuizData, QuizPageInstance>({
     if (!bank || !course) {
       this.setData({
         isReady: false,
-        readyMessage: "未读取到题库授权，请返回首页完成微信扫码登录。"
+        readyMessage: "未读取到题库授权，请返回首页完成微信扫码登录。",
       });
       return;
     }
@@ -323,11 +335,14 @@ Page<QuizData, QuizPageInstance>({
     const topics = buildAgentTopics(kind);
     const currentTopic = topics[0] ? topics[0].key : "";
     const topicDone: Record<string, number> = {};
-    topics.forEach(topic => {
+    topics.forEach((topic) => {
       topicDone[topic.key] = 0;
     });
-    const snapshot = applyUserQuizSnapshot(profile === undefined ? this.userProfile : profile, kind);
-    Object.keys(snapshot.topicDone).forEach(topic => {
+    const snapshot = applyUserQuizSnapshot(
+      profile === undefined ? this.userProfile : profile,
+      kind,
+    );
+    Object.keys(snapshot.topicDone).forEach((topic) => {
       topicDone[topic] = snapshot.topicDone[topic];
     });
 
@@ -351,13 +366,13 @@ Page<QuizData, QuizPageInstance>({
       rightNum: snapshot.stats.rightNum,
       wrongNum: snapshot.stats.wrongNum,
       totalNum: snapshot.stats.totalNum,
-      rateText: formatRateText(snapshot.stats.rightNum, snapshot.stats.totalNum)
+      rateText: formatRateText(snapshot.stats.rightNum, snapshot.stats.totalNum),
     });
     this.updateComputedViewState();
   },
 
   topicName(topicKey: string): string {
-    const topic = this.data.topics.find(item => item.key === topicKey);
+    const topic = this.data.topics.find((item) => item.key === topicKey);
     return topic ? topic.name : topicKey;
   },
 
@@ -368,7 +383,7 @@ Page<QuizData, QuizPageInstance>({
     this.resetPracticeView();
     this.setData({
       currentTopic,
-      showErrorBook: false
+      showErrorBook: false,
     });
     this.updateComputedViewState();
   },
@@ -391,15 +406,18 @@ Page<QuizData, QuizPageInstance>({
     const preset = PRACTICE_PRESETS[modeKey];
     if (!preset) return;
 
-    const topicKeys = preset.scope === "topic"
-      ? (this.data.currentTopic ? [this.data.currentTopic] : [])
-      : this.data.topics.map(topic => topic.key);
+    const topicKeys =
+      preset.scope === "topic"
+        ? this.data.currentTopic
+          ? [this.data.currentTopic]
+          : []
+        : this.data.topics.map((topic) => topic.key);
 
     this.launchPractice(
       modeKey,
       [{ type: preset.type, count: this.data.questionCount, label: TYPE_LABELS[preset.type] }],
       topicKeys,
-      preset.label
+      preset.label,
     );
   },
 
@@ -407,8 +425,8 @@ Page<QuizData, QuizPageInstance>({
     this.launchPractice(
       "exam",
       EXAM_SECTIONS,
-      this.data.topics.map(topic => topic.key),
-      "试卷练习"
+      this.data.topics.map((topic) => topic.key),
+      "试卷练习",
     );
   },
 
@@ -417,13 +435,13 @@ Page<QuizData, QuizPageInstance>({
       this.bank,
       topicKeys,
       sections,
-      topicKey => this.topicName(topicKey)
+      (topicKey) => this.topicName(topicKey),
     );
 
     if (!questions.length) {
       wx.showToast({
         title: "该范围内暂无这种题型",
-        icon: "none"
+        icon: "none",
       });
       return;
     }
@@ -438,7 +456,7 @@ Page<QuizData, QuizPageInstance>({
       selectedAction: modeKey,
       showErrorBook: false,
       showSummary: false,
-      practiceActive: true
+      practiceActive: true,
     });
     this.showQuestion(questions[0]);
 
@@ -447,7 +465,7 @@ Page<QuizData, QuizPageInstance>({
       wx.showToast({
         title: `题库不足：${shortfall.join("，")}`,
         icon: "none",
-        duration: 3000
+        duration: 3000,
       });
     }
   },
@@ -485,7 +503,7 @@ Page<QuizData, QuizPageInstance>({
       summaryRight: right,
       summaryTotal: total,
       summaryWrong: Math.max(0, total - right),
-      summaryRateText: formatRateText(right, total)
+      summaryRateText: formatRateText(right, total),
     });
     this.updateComputedViewState();
   },
@@ -532,7 +550,7 @@ Page<QuizData, QuizPageInstance>({
       analysisClass: "analysis",
       analysisTitle: "",
       answered: false,
-      isCorrect: false
+      isCorrect: false,
     });
   },
 
@@ -544,15 +562,15 @@ Page<QuizData, QuizPageInstance>({
       content: `将清空《${this.data.title}》的答题统计、专题进度与 ${wrongCount} 道错题记录，且无法恢复。确定继续？`,
       confirmText: "重置",
       confirmColor: "#b42318",
-      success: result => {
+      success: (result) => {
         if (result.confirm) this.applyReset();
-      }
+      },
     });
   },
 
   applyReset() {
     const topicDone: Record<string, number> = {};
-    this.data.topics.forEach(topic => {
+    this.data.topics.forEach((topic) => {
       topicDone[topic.key] = 0;
     });
     this.topicDone = topicDone;
@@ -565,14 +583,14 @@ Page<QuizData, QuizPageInstance>({
       rateText: "0%",
       errorList: [],
       hasNoErrors: true,
-      showErrorBook: false
+      showErrorBook: false,
     });
     this.updateComputedViewState();
 
     void resetQuizSnapshot(this.wechatOpenId, this.data.kind).catch(() => {
       wx.showToast({
         title: "重置失败，稍后再试",
-        icon: "none"
+        icon: "none",
       });
     });
   },
@@ -582,7 +600,7 @@ Page<QuizData, QuizPageInstance>({
       showErrorBook: true,
       showSummary: false,
       currentQuestion: null,
-      selectedAction: "errors"
+      selectedAction: "errors",
     });
     this.updateComputedViewState();
   },
@@ -591,7 +609,7 @@ Page<QuizData, QuizPageInstance>({
   showPendingMode() {
     wx.showToast({
       title: "真题练习正在准备中",
-      icon: "none"
+      icon: "none",
     });
   },
 
@@ -607,26 +625,30 @@ Page<QuizData, QuizPageInstance>({
       `共 ${this.practiceQuestions.length} 题`,
       "",
       ...this.practiceQuestions.map((question, index) => {
-        const options = question.options.map(option => `(${option.value})${option.text}`).join(" ");
+        const options = question.options
+          .map((option) => `(${option.value})${option.text}`)
+          .join(" ");
         return `${index + 1}. ${question.question}${options ? `\n${options}` : ""}`;
-      })
+      }),
     ].join("\n");
     wx.setClipboardData({
       data: text,
-      success: () => wx.showToast({ title: "试卷已复制", icon: "success" })
+      success: () => wx.showToast({ title: "试卷已复制", icon: "success" }),
     });
   },
 
   // 错题本导出：写成 Markdown 语法的 .txt 落到小程序用户目录，再唤起微信的「发送文件」面板，
   // 用户在那里选「文件传输助手」就能把文件存进自己的微信。
   buildErrorBookMarkdown(): string {
-    const topicNames = new Map(this.data.topics.map(topic => [topic.key, topic.name] as [string, string]));
+    const topicNames = new Map(
+      this.data.topics.map((topic) => [topic.key, topic.name] as [string, string]),
+    );
     const lines = [
       `# 《${this.data.title}》错题本`,
       "",
       `- 导出时间：${formatExportTime(new Date())}`,
       `- 错题数量：${this.data.errorList.length} 题`,
-      ""
+      "",
     ];
 
     this.data.errorList.forEach((item, index) => {
@@ -674,11 +696,11 @@ Page<QuizData, QuizPageInstance>({
       filePath,
       fileName,
       success: () => wx.showToast({ title: "错题本已发送", icon: "success" }),
-      fail: error => {
+      fail: (error) => {
         // 用户自己取消转发不算失败，不用再塞一次剪贴板。
         if (String((error && error.errMsg) || "").indexOf("cancel") >= 0) return;
         this.copyErrorBook(markdown);
-      }
+      },
     });
   },
 
@@ -686,7 +708,8 @@ Page<QuizData, QuizPageInstance>({
   copyErrorBook(markdown: string) {
     wx.setClipboardData({
       data: markdown,
-      success: () => wx.showToast({ title: "已复制 Markdown 到剪贴板", icon: "none", duration: 2500 })
+      success: () =>
+        wx.showToast({ title: "已复制 Markdown 到剪贴板", icon: "none", duration: 2500 }),
     });
   },
 
@@ -702,7 +725,7 @@ Page<QuizData, QuizPageInstance>({
       answered: false,
       isCorrect: false,
       showErrorBook: false,
-      showSummary: false
+      showSummary: false,
     });
     this.updateComputedViewState();
   },
@@ -730,9 +753,11 @@ Page<QuizData, QuizPageInstance>({
     if (this.data.answered || !this.data.currentQuestion) return;
 
     const question = this.data.currentQuestion;
-    const isCorrect = question.type === "fill"
-      ? normalizeAnswerText(selectedAnswer) === normalizeAnswerText(String(this.data.correctAnswer))
-      : selectedAnswer === this.data.correctAnswer;
+    const isCorrect =
+      question.type === "fill"
+        ? normalizeAnswerText(selectedAnswer) ===
+          normalizeAnswerText(String(this.data.correctAnswer))
+        : selectedAnswer === this.data.correctAnswer;
 
     const rightNum = this.data.rightNum + (isCorrect ? 1 : 0);
     const wrongNum = this.data.wrongNum + (isCorrect ? 0 : 1);
@@ -751,7 +776,7 @@ Page<QuizData, QuizPageInstance>({
       question: question.question,
       answer: describeCorrectAnswer(question, this.data.correctAnswer),
       explain: this.data.explanation,
-      createdAt: Date.now()
+      createdAt: Date.now(),
     };
     // 同一道题答错多次只留最新一条，否则错题本会被同一题刷屏。
     const errorList = isCorrect
@@ -768,7 +793,7 @@ Page<QuizData, QuizPageInstance>({
       rateText,
       errorList,
       analysisClass: isCorrect ? "analysis right" : "analysis wrong",
-      analysisTitle: `${isCorrect ? "回答正确" : "回答错误"} · 正确答案：${newError.answer}`
+      analysisTitle: `${isCorrect ? "回答正确" : "回答错误"} · 正确答案：${newError.answer}`,
     });
     this.updateComputedViewState();
     this.persistQuizSnapshot(errorList, { rightNum, wrongNum, totalNum });
@@ -785,13 +810,13 @@ Page<QuizData, QuizPageInstance>({
 
     this.setData({
       errorList,
-      hasNoErrors: errorList.length === 0
+      hasNoErrors: errorList.length === 0,
     });
     // 错题本按「整份列表」覆盖写回，删掉的那条自然就没了。
     this.persistQuizSnapshot(errorList, {
       rightNum: this.data.rightNum,
       wrongNum: this.data.wrongNum,
-      totalNum: this.data.totalNum
+      totalNum: this.data.totalNum,
     });
   },
 
@@ -799,17 +824,17 @@ Page<QuizData, QuizPageInstance>({
     void saveQuizSnapshot(this.wechatOpenId, this.data.kind, {
       stats,
       topicDone: this.topicDone,
-      wrongQuestions: errorList
+      wrongQuestions: errorList,
     }).catch(() => {
       wx.showToast({
         title: "同步失败，已保留当前答题结果",
-        icon: "none"
+        icon: "none",
       });
     });
   },
 
   updateProgress() {
-    const topic = this.data.topics.find(item => item.key === this.data.currentTopic);
+    const topic = this.data.topics.find((item) => item.key === this.data.currentTopic);
     if (!topic) return;
 
     const done = this.topicDone[topic.key] || 0;
@@ -819,7 +844,7 @@ Page<QuizData, QuizPageInstance>({
     this.setData({
       currentTopicName: topic.name,
       progressText: `${done}/${total} ${percent}%`,
-      progressPercent: percent
+      progressPercent: percent,
     });
   },
 
@@ -835,26 +860,30 @@ Page<QuizData, QuizPageInstance>({
 
       return {
         ...topic,
-        buttonClass: classes.join(" ")
+        buttonClass: classes.join(" "),
       };
     });
     const currentQuestion = this.data.currentQuestion
       ? {
-        ...this.data.currentQuestion,
-        options: this.data.currentQuestion.options.map(option => {
-          const classes = ["option-btn"];
-          if (option.value === this.data.selectedAnswer) classes.push("selected");
-          if (this.data.answered && option.isCorrect) classes.push("correct");
-          if (this.data.answered && option.value === this.data.selectedAnswer && !option.isCorrect) {
-            classes.push("wrong");
-          }
+          ...this.data.currentQuestion,
+          options: this.data.currentQuestion.options.map((option) => {
+            const classes = ["option-btn"];
+            if (option.value === this.data.selectedAnswer) classes.push("selected");
+            if (this.data.answered && option.isCorrect) classes.push("correct");
+            if (
+              this.data.answered &&
+              option.value === this.data.selectedAnswer &&
+              !option.isCorrect
+            ) {
+              classes.push("wrong");
+            }
 
-          return {
-            ...option,
-            buttonClass: classes.join(" ")
-          };
-        })
-      }
+            return {
+              ...option,
+              buttonClass: classes.join(" "),
+            };
+          }),
+        }
       : null;
 
     const practiceTotal = this.practiceQuestions.length;
@@ -865,10 +894,11 @@ Page<QuizData, QuizPageInstance>({
       currentQuestion,
       hasNoErrors: this.data.errorList.length === 0,
       showTopicPicker: TOPIC_SCOPED_ACTIONS.includes(this.data.selectedAction),
-      practiceProgressText: this.data.practiceActive && practiceTotal
-        ? `${Math.min(this.practiceIndex + 1, practiceTotal)}/${practiceTotal}`
-        : "",
-      nextButtonText: isLastQuestion ? "查看成绩" : "下一题"
+      practiceProgressText:
+        this.data.practiceActive && practiceTotal
+          ? `${Math.min(this.practiceIndex + 1, practiceTotal)}/${practiceTotal}`
+          : "",
+      nextButtonText: isLastQuestion ? "查看成绩" : "下一题",
     });
-  }
+  },
 });

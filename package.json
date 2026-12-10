@@ -10,13 +10,13 @@
     "check:miniprogram": "node scripts/miniprogram-release-check.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit"
   },
-  "engines": {
-    "node": ">=22.6.0"
-  },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@xmldom/xmldom": "^0.9.12",
     "jszip": "^3.10.2",
     "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.6.0"
   }
 }
