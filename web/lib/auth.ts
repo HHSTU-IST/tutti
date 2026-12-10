@@ -178,6 +178,11 @@ function revokeSessionsForUsernames(usernames) {
   try {
     names = fs.readdirSync(SESSION_DIR);
   } catch (error) {
+    // 这里必须出声：调用方是「改密/删号顺手吊销会话」，读不到目录就意味着旧会话可能仍然有效。
+    // 静默返回会让管理员以为轮换已经生效，而跨实例的会话要靠过期清理才会失效。
+    console.warn(
+      `[会话] 吊销会话时读不到会话目录 ${SESSION_DIR}，可能仍有旧会话有效：${error.message}`,
+    );
     return revoked;
   }
 
@@ -191,7 +196,7 @@ function revokeSessionsForUsernames(usernames) {
         fs.rmSync(file, { force: true });
         quizByToken.delete(path.basename(name, ".json"));
         revoked += 1;
-      } catch (error) {
+      } catch {
         // 读不出来的会话文件交给过期清理，不在这里猜。
       }
     });
@@ -287,7 +292,7 @@ function removeSessionFile(token) {
   sessionFileCache.delete(token);
   try {
     fs.rmSync(sessionFilePath(token), { force: true });
-  } catch (error) {
+  } catch {
     // 文件删不掉不影响本进程把会话视为失效。
   }
 }
@@ -300,7 +305,7 @@ function purgeExpiredSessionFiles(now) {
   let names;
   try {
     names = fs.readdirSync(SESSION_DIR);
-  } catch (error) {
+  } catch {
     return;
   }
 
@@ -311,7 +316,7 @@ function purgeExpiredSessionFiles(now) {
       try {
         const record = JSON.parse(fs.readFileSync(file, "utf8"));
         if (!record || Number(record.expiresAt) > now) return;
-      } catch (error) {
+      } catch {
         // 坏文件一并清掉。
       }
       sessionFileCache.delete(name.slice(0, -5));
@@ -450,7 +455,7 @@ function parseCookies(header) {
       const raw = part.slice(index + 1).trim();
       try {
         cookies[part.slice(0, index).trim()] = decodeURIComponent(raw);
-      } catch (error) {
+      } catch {
         cookies[part.slice(0, index).trim()] = raw;
       }
     });

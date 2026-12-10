@@ -54,7 +54,7 @@ async function call(pathname: string, options: any = {}) {
   let data = null;
   try {
     data = await response.json();
-  } catch (error) {
+  } catch {
     data = null;
   }
 
@@ -188,7 +188,7 @@ test("畸形 Host 头不再打死进程（CRITICAL 远程 DoS 回归）", async 
   // 修复前，这行请求会让 web/server.ts 的 new URL(req.url, `http://${host}`) 抛
   // ERR_INVALID_URL 且未被捕获，直接把服务进程干掉。
   const { port } = server.address();
-  await new Promise<void>((resolve, reject) => {
+  await new Promise<void>((resolve) => {
     const sock = net.connect(port, "127.0.0.1", () => {
       sock.write("GET / HTTP/1.1\r\nHost: a b\r\nConnection: close\r\n\r\n");
     });

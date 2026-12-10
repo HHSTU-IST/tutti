@@ -19,7 +19,7 @@ function courseSummary(courses) {
 
 test("题库直接来自 data/topic-*.js，不再有第二份副本", () => {
   const expected = buildCatalogFromRepo().map((entry) => {
-    const { bank, ...course } = entry;
+    const { bank: _bank, ...course } = entry;
     const topics = course.topics.map((topic) => ({
       single: topic.single,
       judge: topic.judge,

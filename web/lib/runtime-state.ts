@@ -8,7 +8,7 @@ const STATE_PATH = path.join(DATA_DIR, "runtime-state.json");
 function readState() {
   try {
     return JSON.parse(fs.readFileSync(STATE_PATH, "utf8"));
-  } catch (error) {
+  } catch {
     return null;
   }
 }

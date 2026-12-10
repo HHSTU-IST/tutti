@@ -172,7 +172,10 @@ function normalizeRules(input) {
   try {
     new RegExp(pattern);
   } catch (error) {
-    throw new Error(`文件名规则不是合法的正则表达式：${error.message}`);
+    // 带上 cause：外层拿到的是「哪条规则不合法」这类面向管理员的话，
+    // 但真正的根因（是哪个语法位置、V8 报的什么）只存在于原始 SyntaxError 里，
+    // 丢掉它就只能靠猜。
+    throw new Error(`文件名规则不是合法的正则表达式：${error.message}`, { cause: error });
   }
 
   // 管理员可改的这个正则会跑在用户提交的文件名上——一个 (a+)+ 式的模式能让单个请求把 CPU 打满。

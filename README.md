@@ -106,14 +106,19 @@ TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.ts
 
 **运行期环境变量**（除 `PORT` / `HOST` 外）：
 
-| 变量                           | 默认值                      | 作用                                                                                              |
-| ------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------- |
-| `TUTTI_DATA_DIR`               | `web/data`                  | 运行数据目录：会话、上传规则、学员作业                                                            |
-| `TUTTI_SESSION_STORE`          | `file`                      | `file` 落盘（重启不掉线）/ `memory` 纯内存                                                        |
-| `TUTTI_SESSION_DIR`            | `<TUTTI_DATA_DIR>/sessions` | 单独指定会话目录，一般不用改                                                                      |
-| `TUTTI_TRUST_PROXY`            | 未设置（关）                | 仅在可信反向代理后设为 `1`，才据 `x-forwarded-for` 取真实 IP 做限流；直连保持默认，否则该头可伪造 |
-| `TUTTI_MAX_CONCURRENT_UPLOADS` | `8`                         | 同时处理的上传数上限，兜住 base64 解码的内存峰值                                                  |
-| `TUTTI_ALLOW_LEAKED_PASSWORDS` | 未设置                      | 仅本地演示放行历史泄露口令，线上别设                                                              |
+| 变量                           | 默认值                       | 作用                                                                                              |
+| ------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `TUTTI_DATA_DIR`               | `web/data`                   | 运行数据目录：会话、上传规则、学员作业                                                            |
+| `TUTTI_SESSION_STORE`          | `file`                       | `file` 落盘（重启不掉线）/ `memory` 纯内存                                                        |
+| `TUTTI_SESSION_DIR`            | `<TUTTI_DATA_DIR>/sessions`  | 单独指定会话目录，一般不用改                                                                      |
+| `TUTTI_TRUST_PROXY`            | 未设置（关）                 | 仅在可信反向代理后设为 `1`，才据 `x-forwarded-for` 取真实 IP 做限流；直连保持默认，否则该头可伪造 |
+| `TUTTI_MAX_CONCURRENT_UPLOADS` | `8`                          | 同时处理的上传数上限，兜住 base64 解码的内存峰值                                                  |
+| `TUTTI_BODY_TIMEOUT_MS`        | `30000`                      | 读请求体的**空闲**超时：多久没新字节就判 408，回收被慢启动占住的上传闸门槽位                      |
+| `TUTTI_REQUEST_TIMEOUT_SEC`    | `1800`                       | 整条请求（头 + 体）的时限；放宽是为了 200MB 作业在慢上行上不被服务端从中间掐断，设 `0` 关闭       |
+| `TUTTI_HEADERS_TIMEOUT_MS`     | `75000`                      | 收请求头的时限（挡 slowloris）。写得比 keep-alive 小会被兜到其上方，否则连接会在两次请求间被拆    |
+| `TUTTI_KEEP_ALIVE_TIMEOUT_MS`  | `65000`                      | 空闲 keep-alive 连接的保留时长，置于常见反向代理空闲超之上，避免代理先拆导致随机 ECONNRESET       |
+| `TUTTI_COOKIE_SECURE`          | 默认开（Cookie 带 `Secure`） | 仅本地 http 调试设 `0` 或 `false`；HTTPS 部署保持默认                                             |
+| `TUTTI_ALLOW_LEAKED_PASSWORDS` | 未设置                       | 仅本地演示放行历史泄露口令，线上别设                                                              |
 
 上传并发与内存预算的估算方法见 [开发文档](docs/development.md) 的「会话与运行数据」。
 

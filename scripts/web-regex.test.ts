@@ -48,6 +48,25 @@ test("normalizeRules 拒绝危险模式、放行安全模式", () => {
   assert.equal(safe.filenamePattern, ".*", ".* 这类安全模式应放行");
 });
 
+test("非法正则的重抛保留原始 cause", () => {
+  // 面向管理员的那句话只说「哪条规则不合法」；真正定位问题要靠 V8 原始的 SyntaxError
+  // （哪个位置、什么语法）。之前重抛时把它丢了，排查只能靠猜。
+  let caught = null;
+  try {
+    normalizeRules({ allowedExtensions: [".pdf"], filenamePattern: "([a-z", maxSizeMb: 5 });
+  } catch (error) {
+    caught = error;
+  }
+
+  assert.ok(caught, "非法正则必须被拒绝");
+  assert.match(caught.message, /文件名规则不是合法的正则表达式/);
+  assert.ok(caught.cause instanceof Error, "重抛必须带 cause");
+  assert.match(
+    String(caught.cause.message),
+    /Unexpected end of pattern|Invalid regular expression/,
+  );
+});
+
 test("手改进规则文件的危险模式：读取时被中和回默认规则", () => {
   // 绕过 writeRules 直接落一份含危险正则的文件（模拟有人在服务器上手动编辑）。
   fs.mkdirSync(path.dirname(process.env.TUTTI_RULES_PATH), { recursive: true });

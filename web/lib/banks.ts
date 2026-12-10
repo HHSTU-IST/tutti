@@ -7,7 +7,9 @@ const TYPES = ["single", "judge", "fill"];
 const ALL_TOPICS = "__all__";
 
 const catalog = buildCatalogFromRepo().map((entry) => {
-  const { bank, ...course } = entry;
+  // 解构只是为了把整份题库从 catalog 里摘出去（catalog 只留元数据，题库走 getBank 按需读），
+  // 前缀下划线是 oxlint/eslint 对「故意不用」的约定写法。
+  const { bank: _bank, ...course } = entry;
   return Object.assign(course, summarize(course.topics));
 });
 

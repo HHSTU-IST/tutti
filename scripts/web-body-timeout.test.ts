@@ -121,3 +121,76 @@ test("慢速上传只发半截 body 不会永久占用闸门：idle 超时后槽
     `未登录的上传应落 4xx，实际 ${second.status}`,
   );
 });
+
+// 三道传输层时限的回归。之前完全靠 Node 默认值，而默认值并不合这套上传设计：
+// requestTimeout 默认 300s，一条 200MB 的作业在慢上行上会被服务端从中间掐断，
+// 客户端只拿到没有根因的连接中断（下面 readJsonBody 的 idle 超时是"空闲"超时，管不到
+// 一直在慢慢吐字节的合法上传）。这里锁的是取值原则，不是具体数字。
+test("服务实例显式配置 requestTimeout / headersTimeout / keepAliveTimeout", () => {
+  assert.ok(
+    server.requestTimeout === 0 || server.requestTimeout >= 600_000,
+    `requestTimeout 要么关闭、要么给大上传留够时间，实际 ${server.requestTimeout}`,
+  );
+  assert.notEqual(
+    server.requestTimeout,
+    300_000,
+    "不该退回 Node 默认的 300s：那正好卡在 200MB 上传会失败的区间",
+  );
+  assert.ok(
+    server.keepAliveTimeout > 0 && server.keepAliveTimeout <= 120_000,
+    `空闲 keep-alive 不能无限占着，实际 ${server.keepAliveTimeout}`,
+  );
+  assert.ok(
+    server.headersTimeout > server.keepAliveTimeout,
+    `headersTimeout 必须大于 keepAliveTimeout，否则两次请求之间会拆连接、客户端随机 ECONNRESET（headers=${server.headersTimeout}, keepAlive=${server.keepAliveTimeout}）`,
+  );
+});
+
+// 用独立进程验 env 通道：这些常量在模块加载时算一次，同进程里改 env 不会生效。
+function readTimeoutConfig(env: any) {
+  const { spawnSync } = require("node:child_process");
+  const script =
+    "const {startServer}=require(process.argv[1]);" +
+    "startServer({port:0,host:'127.0.0.1'}).then((s)=>{" +
+    "console.log(JSON.stringify({requestTimeout:s.requestTimeout,headersTimeout:s.headersTimeout,keepAliveTimeout:s.keepAliveTimeout}));" +
+    "s.close(()=>process.exit(0));});";
+  const result = spawnSync(
+    process.execPath,
+    ["-e", script, path.join(__dirname, "..", "web", "server.ts")],
+    { encoding: "utf8", env: { ...process.env, ...env }, timeout: 30_000 },
+  );
+  assert.equal(result.status, 0, `子进程应正常退出：${result.stderr}`);
+  return JSON.parse(result.stdout.trim().split("\n").pop());
+}
+
+test("时限可用环境变量调节，写反或写坏时兜正而不是把线上打挂", () => {
+  const tuned = readTimeoutConfig({
+    TUTTI_REQUEST_TIMEOUT_SEC: "60",
+    TUTTI_KEEP_ALIVE_TIMEOUT_MS: "5000",
+    // 故意把 headersTimeout 写得比 keepAliveTimeout 还小：必须被兜成"更大"，
+    // 这个不变式交给 Node 就是随机 ECONNRESET。
+    TUTTI_HEADERS_TIMEOUT_MS: "1000",
+  });
+  assert.equal(tuned.requestTimeout, 60_000, "requestTimeout 应按秒单位的 env 生效");
+  assert.equal(tuned.keepAliveTimeout, 5_000);
+  assert.ok(
+    tuned.headersTimeout > tuned.keepAliveTimeout,
+    `headersTimeout 被写反时应兜到 keepAliveTimeout 之上，实际 ${tuned.headersTimeout}`,
+  );
+
+  const broken = readTimeoutConfig({
+    TUTTI_REQUEST_TIMEOUT_SEC: "abc",
+    TUTTI_HEADERS_TIMEOUT_MS: "-1",
+    TUTTI_KEEP_ALIVE_TIMEOUT_MS: "",
+  });
+  assert.ok(
+    broken.requestTimeout >= 600_000 && broken.headersTimeout > 0 && broken.keepAliveTimeout > 0,
+    `非法 env 必须退回可用默认值而不是 NaN/负数/0（NaN 会让 server 属性 setter 抛错，` +
+      `keepAliveTimeout=0 在 Node 里是"永不超时"，等于把空闲连接无限占着）：${JSON.stringify(broken)}`,
+  );
+
+  // 主动关掉整条请求时限是合法的运维选择（超大上传走专线），只允许发生在 requestTimeout 上。
+  const noLimit = readTimeoutConfig({ TUTTI_REQUEST_TIMEOUT_SEC: "0" });
+  assert.equal(noLimit.requestTimeout, 0, "显式设 0 应表示关闭该时限");
+  assert.ok(noLimit.keepAliveTimeout > 0 && noLimit.headersTimeout > noLimit.keepAliveTimeout);
+});

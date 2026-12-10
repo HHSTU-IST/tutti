@@ -79,6 +79,30 @@ function sendJson(res, status, payload) {
 
 const BODY_IDLE_TIMEOUT_MS = Number(process.env.TUTTI_BODY_TIMEOUT_MS || 30000);
 
+// 传输层的三道时限（Node 有默认值，但默认值不是这套上传设计要的值，所以显式写死并给 env 调节）：
+//   · requestTimeout 覆盖「一条请求从头读到尾」，默认 300s。maxSizeMb=200 的作业在 20Mbps
+//     上行上光传 body 就要 ~80s，再叠上代理抖动与慢客户端就会撞默认上限，被服务端从中间掐断，
+//     客户端只拿到一个没有根因的连接中断——readJsonBody 的 BODY_IDLE_TIMEOUT_MS 是**空闲**超时，
+//     挡不住这种一直在慢慢吐字节的合法上传。这里放宽到 30 分钟。
+//   · headersTimeout / keepAliveTimeout 才是 slowloris 真正要收紧的两道：头部给 75s，
+//     空闲 keep-alive 给 65s。headersTimeout 必须**大于** keepAliveTimeout，否则连接会在
+//     两次请求之间被拆，客户端随机撞 ECONNRESET（Node 官方对 ALB 一类前置代理就是这么要求的）。
+// 非法值（NaN、负数）退回默认，避免一个写错的环境变量让 server 属性 setter 直接抛错。
+// 空串要当成"没设"：`Number("")` 是 0，而 keepAliveTimeout=0 在 Node 里的含义是
+// "永不超时"——空闲连接被无限占着，恰好是这道收紧要防的那类问题。
+// 只有 requestTimeout 允许显式设 0（那是运维主动关掉整条请求时限的合法选择）。
+function positiveNumber(value, fallback, allowZero = false) {
+  if (value === undefined || value === null || String(value).trim() === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+  if (parsed === 0) return allowZero ? 0 : fallback;
+  return parsed;
+}
+
+const REQUEST_TIMEOUT_MS = positiveNumber(process.env.TUTTI_REQUEST_TIMEOUT_SEC, 1800, true) * 1000;
+const HEADERS_TIMEOUT_MS = positiveNumber(process.env.TUTTI_HEADERS_TIMEOUT_MS, 75000);
+const KEEP_ALIVE_TIMEOUT_MS = positiveNumber(process.env.TUTTI_KEEP_ALIVE_TIMEOUT_MS, 65000);
+
 function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     let raw = "";
@@ -208,7 +232,7 @@ async function handleLogin(req, res, body) {
     passwordOk = user ? await auth.verifyPasswordAsync(user, password) : false;
     // 无论账号是否存在都消耗一次同量级的 pbkdf2，抹平时间差。
     if (!user) await auth.hashPasswordAsync(password, TIMING_GUARD_SALT);
-  } catch (error) {
+  } catch {
     // pbkdf2 理论上不会在这条路径抛错；真抛了就按验密失败处理（fail closed），不外泄细节。
     passwordOk = false;
   }
@@ -667,6 +691,13 @@ function describeListenError(error, port, host) {
 function startServer(options: any = {}) {
   const port = options.port ?? PORT;
   const host = options.host ?? HOST;
+
+  // 三道时限设在实例上而不是只写默认值：取值理由见文件上方注释。
+  // headersTimeout 兜一层「必须大于 keepAliveTimeout」——两个 env 被写反时，
+  // Node 会在两次请求之间拆连接，客户端只看到随机的 ECONNRESET，这种问题在线上极难归因。
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;
+  server.headersTimeout = Math.max(HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS + 10_000);
 
   return new Promise<any>((resolve, reject) => {
     // 两个一次性监听器都要在每条退出路径上成对摘掉：

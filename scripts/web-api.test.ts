@@ -49,7 +49,7 @@ async function call(pathname: string, options: any = {}) {
   let data = null;
   try {
     data = await response.json();
-  } catch (error) {
+  } catch {
     data = null;
   }
 
