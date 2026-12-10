@@ -24,6 +24,9 @@ outputs/*.docx
 # Node
 *.lock
 
+# 文档站构建产物（scripts/build-docs-site.ts 的输出，CI 里现编现传 Pages，不入库）
+_site/
+
 # 工具缓存
 .rumdl_cache/
 

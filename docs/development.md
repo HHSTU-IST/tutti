@@ -163,8 +163,10 @@ module.exports = {
 - 目录本身不共享时得自己接 Redis 之类共享存储，或设 `TUTTI_SESSION_STORE=memory` 退回单进程内存（重启掉线）。
 - **进行中的练习只在内存、且不跨实例共享**：组卷结果（含答案）不落盘（落盘会把答案写进磁盘、扩大泄露面），重启后重新组卷即可，已答题目与错题记录以浏览器端为准。代价是它在多实例轮询下会出问题——「在 A 实例组卷、判题打到 B 实例」会直接报「当前没有进行中的练习」。**本网页版按单实例设计**；若确需多实例，负载均衡必须开启会话粘滞（同一浏览器固定路由到同一实例）。启动日志与 `server.deploymentWarnings()` 会把这一点显式提示出来。
 - **上传文件落磁盘**：作业在 `${TUTTI_DATA_DIR}/uploads/`、管理员规则在 `${TUTTI_DATA_DIR}/upload-rules.json`，默认落在 `web/data`——该目录随发布一起被覆盖，线上必须把 `TUTTI_DATA_DIR` 指到持久化目录。
-- **启动记录**：每次启动都会更新 `${TUTTI_DATA_DIR}/runtime-state.json`（`firstBootAt` / `lastBootAt` / `boots`）。`GET /api/health` 会回显 `boots` 与 `firstBootAt`：重新发布后这两个值若重置，说明平台重建了数据目录，上传规则与作业其实没被保住——这是判断「目录到底持不持久」的唯一实测依据，别靠猜。
+- **启动记录**：每次启动都会更新 `${TUTTI_DATA_DIR}/runtime-state.json`（`firstBootAt` / `lastBootAt` / `boots`）。**登录后**访问 `GET /api/health` 会回显 `boots` 与 `firstBootAt`：重新发布后这两个值若重置，说明平台重建了数据目录，上传规则与作业其实没被保住——这是判断「目录到底持不持久」的唯一实测依据，别靠猜。未登录时该接口只回 `status` / `uptimeSec`，因为这几项合起来就是部署画像（首次上线时间、重启次数、库里开了几门课），不该白送给扫端口的人，也不该让每次探活都白读一次磁盘。
 - 会话 id 会被拼进文件名，所以读取前先卡 `^[a-f0-9]{32,128}$`，挡掉 `../` 这类路径穿越写法。
+- **安全响应头挂在中途，不挂在路由上**：`http.createServer` 回调的第一行调用 `applySecurityHeaders(res)`，全站响应一律带上 CSP / `X-Frame-Options` / `X-Content-Type-Options` / `Referrer-Policy` / `Permissions-Policy`。之所以不给每个 `sendJson`/`writeHead` 逐个补：本文件有 7 处往外写头的地方（含登录、登出两处绕开 `sendJson` 的），靠自觉必然会漏。新增路由自动继承这些头，`setHeader` 也尊重各响应自己显式设过的同名头。CSP 是严格版、**不含 `unsafe-inline`**，前提是前端保持「样式与脚本都走同源外链」——`scripts/web-security-headers.test.ts` 把这条前提连同每条响应路径一起钉住了，想加内联脚本或 `style=` 之前先看它为什么红。
+- **绑定失败不再甩裸栈**：`startServer()` 把 listen 的 `error` 事件与非法端口的同步抛错都收敛成 rejected promise（两条退出路径都摘净 `error`/`listening` 监听器——漏摘 `listening` 会让下一次成功绑定崩在 TDZ 上），入口 `.catch` 打印一句可行动的中文原因后 `process.exit(1)`。端口/权限/地址三类常见误配分别给处置提示，见 `describeListenError()`。
 
 **上传并发与内存预算**：网页端把整份 base64 请求体留在内存里解码，一条上传在峰值约占用 `文件字节数 × 3.5`（base64 编码 4/3× + JSON 字符串化 1× + Buffer 拷贝 1×）。总内存上限按 `maxSizeMb × 3.5 × TUTTI_MAX_CONCURRENT_UPLOADS` 估算，再把结果对齐实例 RSS 的 50%——例如 `maxSizeMb=200` + `gate=8` 就是约 `5.6 GB`，1GB 实例必须把两个数都调小。改上传规则里的 `maxSizeMb` 或环境变量 `TUTTI_MAX_CONCURRENT_UPLOADS` 都立即生效；公式在 `web/server.ts` 的 `MAX_BODY_BYTES` 与 `web/lib/upload-gate.ts` 的 `DEFAULT_MAX_CONCURRENT_UPLOADS` 之间保持一致。
 
@@ -196,7 +198,7 @@ GET  /api/uploads           # 自己的上传记录；管理员看全部
 
 | 方法    | 路径                      | 说明                                                                                                      |
 | ------- | ------------------------- | --------------------------------------------------------------------------------------------------------- |
-| GET     | `/api/health`             | 免登录健康检查：`dataDirBoots` / `dataDirFirstBootAt` / `uptimeSec` / `courses`（不回显路径与运行时细节） |
+| GET     | `/api/health`             | 存活检查，免登录只回 `status` / `uptimeSec`；登录后追加 `dataDirBoots` / `dataDirFirstBootAt` / `courses`（任何情况下都不回显路径与运行时细节） |
 | POST    | `/api/login`              | 登录，下发 HttpOnly 会话 Cookie                                                                           |
 | POST    | `/api/logout`             | 退出                                                                                                      |
 | GET     | `/api/me`                 | 当前账号与已解锁课程                                                                                      |
