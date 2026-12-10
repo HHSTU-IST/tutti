@@ -29,7 +29,7 @@ const state = {
   rulesDirty: false
 };
 
-async function api(path, options = {}) {
+async function api(path: string, options: any = {}) {
   const response = await fetch(path, {
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
@@ -104,7 +104,7 @@ function buildUrl(viewId) {
   return query ? `${location.pathname}?${query}` : location.pathname;
 }
 
-function show(viewId, options = {}) {
+function show(viewId: string, options: any = {}) {
   state.view = viewId;
   VIEWS.forEach(id => {
     el(id).hidden = id !== viewId;
@@ -153,7 +153,7 @@ function syncChipGroup(container, entries, activeValue, onSelect) {
     );
   }
 
-  Array.from(container.children).forEach(chip => {
+  Array.from(container.children).forEach((chip: any) => {
     const active = chip.dataset.value === activeValue;
     chip.classList.toggle("active", active);
     chip.setAttribute("aria-pressed", String(active));
@@ -455,7 +455,7 @@ async function submitAnswer(value, button) {
 
   const question = state.questions[state.index];
   if (question.type !== "fill") {
-    Array.from(el("q-options").children).forEach(child => {
+    Array.from(el("q-options").children).forEach((child: any) => {
       child.disabled = true;
     });
   } else {
@@ -473,7 +473,7 @@ async function submitAnswer(value, button) {
   } catch (error) {
     // 判题失败就放开选项让学员重试，别卡在「已作答」状态。
     if (question.type !== "fill") {
-      Array.from(el("q-options").children).forEach(child => {
+      Array.from(el("q-options").children).forEach((child: any) => {
         child.disabled = false;
       });
     } else {
@@ -513,7 +513,7 @@ function showResult(result, question, button) {
   } else {
     if (button) markOption(button, result.correct ? "correct" : "wrong");
     if (!result.correct && result.correctValue) {
-      Array.from(el("q-options").children).forEach(child => {
+      Array.from(el("q-options").children).forEach((child: any) => {
         if (child.textContent.startsWith(`${result.correctValue}.`)) markOption(child, "correct");
       });
     }

@@ -31,7 +31,7 @@ function getBank(courseId) {
 function resolveTopicName(courseId, topicKey) {
   const course = getCourse(courseId);
   if (!course) return topicKey;
-  const topic = course.topics.find(item => item.key === topicKey);
+  const topic = (course as any).topics.find(item => item.key === topicKey);
   return topic ? topic.name : topicKey;
 }
 
@@ -42,7 +42,7 @@ function getEngine() {
 function collectPool(courseId, topicKey, types) {
   const bank = getBank(courseId);
   const course = getCourse(courseId);
-  const topicKeys = topicKey === ALL_TOPICS ? course.topics.map(topic => topic.key) : [topicKey];
+  const topicKeys = topicKey === ALL_TOPICS ? (course as any).topics.map((topic: any) => topic.key) : [topicKey];
   const pool = [];
 
   topicKeys.forEach(key => {

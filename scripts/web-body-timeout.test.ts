@@ -38,7 +38,7 @@ test.after(() => {
 });
 
 function stallPartialUpload(ms) {
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     const sock = net.connect(port, "127.0.0.1", () => {
       // 声称要传 1MB，实际只发 headers + 一小截 chunk，永不 end——就是 slow-loris。
       sock.write(
@@ -78,12 +78,12 @@ test("慢速上传只发半截 body 不会永久占用闸门：idle 超时后槽
   await new Promise(r => setTimeout(r, 300));
 
   // 3) 用一个不占闸门（非 /api/upload）的 GET 探测服务是否还活着（也验证 idle 计时没把主 socket 打挂）。
-  const alive = await simpleGet("/api/health");
+  const alive: any = await simpleGet("/api/health");
   assert.equal(alive.status, 200, "慢速上传被超时回收后服务应仍可正常响应");
 
   // 4) 关键：闸门槽位应已释放。用一个不带 session 的 POST 上传请求验证：
   //    闸门仍满 → 503；闸门空 → 401（未登录）。修复前此处会拿到 503。
-  const second = await new Promise((resolve, reject) => {
+  const second: any = await new Promise((resolve, reject) => {
     const req = require("node:http").request(
       { host: "127.0.0.1", port, path: "/api/upload", method: "POST",
         headers: { "Content-Type": "application/json", "Content-Length": 2 } },

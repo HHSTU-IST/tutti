@@ -22,6 +22,10 @@ jobs:
         run: npm install
       - name: Build browser and cloud-function JS artifacts
         run: npm run build
+      - name: Install pandoc for docx artifact test
+        run: sudo apt-get update && sudo apt-get install -y pandoc
+      - name: Check committed JS artifacts are in sync with TS sources
+        run: git diff --exit-code -- web/public/app.js cloudfunctions/login/index.js
       - name: Typecheck
         run: npm run typecheck
       - name: Run test suite

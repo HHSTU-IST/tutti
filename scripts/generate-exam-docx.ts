@@ -333,7 +333,7 @@ function setAlignment(ppr, value) {
   setWAttr(jc, "val", value);
 }
 
-function setIndent(ppr, { left = 0, firstLine = 0, hanging = 0, firstLineChars } = {}) {
+function setIndent(ppr, { left = 0, firstLine = 0, hanging = 0, firstLineChars }: any = {}) {
   let ind = findChildW(ppr, "ind");
   if (!ind) { ind = createW(ppr.ownerDocument, "ind"); ppr.appendChild(ind); }
   setWAttr(ind, "left", left);
@@ -467,7 +467,7 @@ function appendScriptedTextRuns(paragraph, text, fontCfg) {
   if (!matches.length) return false;
   let cursor = 0;
   for (const match of matches) {
-    const start = match.index;
+    const start = (match as RegExpExecArray).index;
     const end = start + match[0].length;
     if (start > cursor) appendTextRun(paragraph, text.slice(cursor, start), fontCfg);
     if (match[1] !== undefined) {
@@ -510,11 +510,11 @@ function splitSectionText(text) {
 
 function parseOptionSegments(text) {
   const matches = Array.from(text.matchAll(OPTION_MARKER_PATTERN));
-  if (!matches.length || matches[0].index !== 0) return null;
+  if (!matches.length || (matches[0] as RegExpExecArray).index !== 0) return null;
   const segments = [];
   for (let index = 0; index < matches.length; index += 1) {
-    const nextStart = index + 1 < matches.length ? matches[index + 1].index : text.length;
-    const optionText = text.slice(matches[index].index + matches[index][0].length, nextStart).trim();
+    const nextStart = index + 1 < matches.length ? (matches[index + 1] as RegExpExecArray).index : text.length;
+    const optionText = text.slice((matches[index] as RegExpExecArray).index + matches[index][0].length, nextStart).trim();
     if (!optionText) return null;
     segments.push([matches[index][1], optionText]);
   }

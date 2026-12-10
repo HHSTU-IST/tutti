@@ -10,15 +10,14 @@
     "moduleDetection": "force",
     "types": [
       "node"
-    ],
-    "noCheck": true,
-    "checkJs": false
+    ]
   },
   "include": [
     "scripts/**/*.ts",
     "web/**/*.ts",
     "data/topic-*.ts",
     "cloudfunctions/**/*.ts",
-    "typings.d.ts"
+    "typings.d.ts",
+    "types/node-extensions.d.ts"
   ]
 }

@@ -92,10 +92,14 @@ test("题库真源只有一份：data/ 下不该再留旧的 topic-*.js", () => 
 
 test("registry require 的题库文件都真实存在", () => {
   const source = fs.readFileSync(REGISTRY_PATH, "utf8");
-  const required = Array.from(source.matchAll(/require\("\.\.\/data\/(topic-[\w-]+)\.ts"\)/g), match => match[1]).sort();
+  // 小程序侧 require 不带扩展名（微信开发者工具导入 TS 模块的约定）；Node 侧加载器才补 .ts。
+  const required = Array.from(source.matchAll(/require\("\.\.\/data\/(topic-[\w-]+)"\)/g), match => match[1]).sort();
 
   assert.deepEqual(required, topicFiles().map(file => file.replace(/\.ts$/, "")).sort(),
     "services/registry.ts 里 require 的题库必须与 data/ 下的文件一一对应（改名/删除题库时别留下悬空引用）");
+
+  assert.doesNotMatch(source, /require\("\.\.\/data\/topic-[\w-]+\.ts"\)/,
+    "小程序侧 require 不能带 .ts 后缀：微信开发者工具按无后缀解析 TS 模块，带后缀会找不到文件");
 });
 
 test("题库 _config 声明的课程标题与专题与题库内容完全对齐", () => {

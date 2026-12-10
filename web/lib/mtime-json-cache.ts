@@ -31,7 +31,7 @@ const fs = require("fs");
  *   避免同一份坏文件每次读都重试 transform）。默认抛。
  * @returns {{ read: () => any, invalidate: () => void }}
  */
-function createMtimeJsonCache(pathGetter, opts = {}) {
+function createMtimeJsonCache(pathGetter, opts: any = {}) {
   const fallback = "fallbackWhenMissing" in opts ? opts.fallbackWhenMissing : null;
   const transform = typeof opts.transform === "function" ? opts.transform : null;
   const fallbackOnError = typeof opts.fallbackOnError === "function" ? opts.fallbackOnError : null;

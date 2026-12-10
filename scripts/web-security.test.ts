@@ -38,8 +38,8 @@ let baseUrl = "";
 let server = null;
 let cookie = "";
 
-async function call(pathname, options = {}) {
-  const headers = { "Content-Type": "application/json" };
+async function call(pathname: string, options: any = {}) {
+  const headers: any = { "Content-Type": "application/json" };
   if (cookie) headers.Cookie = cookie;
 
   const response = await fetch(baseUrl + pathname, {
@@ -178,7 +178,7 @@ test("畸形 Host 头不再打死进程（CRITICAL 远程 DoS 回归）", async 
   // 修复前，这行请求会让 web/server.ts 的 new URL(req.url, `http://${host}`) 抛
   // ERR_INVALID_URL 且未被捕获，直接把服务进程干掉。
   const { port } = server.address();
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     const sock = net.connect(port, "127.0.0.1", () => {
       sock.write("GET / HTTP/1.1\r\nHost: a b\r\nConnection: close\r\n\r\n");
     });

@@ -72,8 +72,8 @@ let baseUrl = "";
 let server = null;
 let cookie = "";
 
-async function call(pathname, options = {}) {
-  const headers = { "Content-Type": "application/json" };
+async function call(pathname: string, options: any = {}) {
+  const headers: any = { "Content-Type": "application/json" };
   if (cookie) headers.Cookie = cookie;
   const response = await fetch(baseUrl + pathname, {
     method: options.method || "GET",

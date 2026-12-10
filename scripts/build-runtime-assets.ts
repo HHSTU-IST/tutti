@@ -30,7 +30,8 @@ function build() {
       const srcPath = path.join(ROOT, srcRel);
       const outPath = path.join(ROOT, outRel);
       const source = fs.readFileSync(srcPath, "utf8");
-      const js = Module.stripTypeScriptTypes(source, { mode: "strip", sourceUrl: srcPath });
+      // sourceUrl 写相对路径：产物要能跨机器复现，不能把开发者的绝对路径带进仓库。
+      const js = Module.stripTypeScriptTypes(source, { mode: "strip", sourceUrl: srcRel });
       fs.writeFileSync(outPath, `${js.trimEnd()}\n`, "utf8");
       console.log(`${srcRel} -> ${outRel}`);
     }

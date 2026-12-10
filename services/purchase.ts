@@ -19,7 +19,7 @@ const LOCAL_TEST_OPEN_ID_STORAGE_KEY = "local_wechat_test_openid";
 const LAST_USER_SESSION_STORAGE_KEY = "last_user_session";
 const LOCAL_TEST_OPEN_ID_PREFIX = "test-openid-";
 // This file only supplies the agent key list; runtime defaults still start as false.
-const DEFAULT_AGENT_ACCESS = require("../data/access.ts") as AgentAccessMap;
+const DEFAULT_AGENT_ACCESS = require("../data/access") as AgentAccessMap;
 
 let lastLoginFailure = "";
 

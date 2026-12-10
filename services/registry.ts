@@ -4,10 +4,10 @@ import { BankConfig, QuizBank, TopicBank, TopicItem } from "../types/quiz-bank";
 // 题库是纯数据文件 `data/topic-<课程码>.js`（`module.exports = { …JSON 文本… }`）：
 // 这里不带扩展名的 require 解析到的就是它，两端（小程序与网页服务/组卷脚本）读同一份。
 // 不要再往 data/ 下放 .ts 题库——网页端与脚本侧已经没有类型剥离那条路了。
-const pyBank = require("../data/topic-py.ts") as QuizBank;
-const mlBank = require("../data/topic-ml.ts") as QuizBank;
-const alBank = require("../data/topic-al.ts") as QuizBank;
-const cvBank = require("../data/topic-cv.ts") as QuizBank;
+const pyBank = require("../data/topic-py") as QuizBank;
+const mlBank = require("../data/topic-ml") as QuizBank;
+const alBank = require("../data/topic-al") as QuizBank;
+const cvBank = require("../data/topic-cv") as QuizBank;
 
 export interface AgentDefinition {
   id: AgentKind;

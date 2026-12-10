@@ -6,7 +6,7 @@ const childProcess = require("child_process");
 
 const scriptPath = path.join(__dirname, "generate-exam-ml.ts");
 
-function withMocks(testFn, options = {}) {
+function withMocks(testFn, options: any = {}) {
   return (t) => {
     delete require.cache[require.resolve(scriptPath)];
 

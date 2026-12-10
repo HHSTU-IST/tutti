@@ -53,7 +53,7 @@ function pruneWindow(bucket, now, windowMs) {
   });
 }
 
-function createLoginThrottle(options = {}) {
+function createLoginThrottle(options: any = {}) {
   const userLimit = options.userLimit || DEFAULTS.userLimit;
   const userWindowMs = options.userWindowMs || DEFAULTS.userWindowMs;
   const ipLimit = options.ipLimit || DEFAULTS.ipLimit;

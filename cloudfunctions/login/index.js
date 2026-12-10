@@ -29,4 +29,4 @@ exports.main = async () => {
 };
 
 
-//# sourceURL=D:\GitHub\tutti\cloudfunctions\login\index.ts
+//# sourceURL=cloudfunctions/login/index.ts

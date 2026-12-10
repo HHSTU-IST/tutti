@@ -73,7 +73,7 @@ function parseRuntimeConfigBlock(source, blockName) {
   const open = source.indexOf("{", start);
   const end = source.indexOf("\n};", open);
   const body = source.slice(open, end < 0 ? source.length : end);
-  const config = {};
+  const config: any = {};
 
   Array.from(body.matchAll(/^\s*(\w+):\s*(?:"([^"]*)"|(true|false))/gm)).forEach(match => {
     config[match[1]] = match[2] !== undefined ? match[2] : match[3] === "true";

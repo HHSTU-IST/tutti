@@ -83,7 +83,7 @@ test("并发上传不丢更新：多进程同时写，最终记录数等于总�
   const before = recordCount();
 
   const children = Array.from({ length: CHILDREN }, () =>
-    new Promise((resolve, reject) => {
+    new Promise<void>((resolve, reject) => {
       const proc = spawn(process.execPath, [childScript], {
         env: {
           ...process.env,

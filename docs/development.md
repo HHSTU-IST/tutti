@@ -33,6 +33,8 @@
 - **用户数据库**: 微信云数据库集合 `user_profiles`；作业上传直传云存储，记录写集合 `homework_uploads`（`services/homework.ts`，开关 `enableHomeworkUpload`）
 - **Node**: 统一要求 ≥ 22.6.0（`web/package.json` 的 `engines`；常量与比较逻辑在 `web/lib/node-version.ts`，服务启动时会打印实际版本）。22.6.0 起内置 TS 类型剥离，Node 侧零构建，运行期不需要 `npm install`；`npm install` 提供 tsc 类型检查与 docx 构建依赖。浏览器 `web/public/app.ts` 与云函数 `cloudfunctions/login/index.ts` 的 `.js` 产物由 `npm run build` 生成
 
+`npm run typecheck` 用两份配置检查全部 68 个 `.ts` 文件：`tsconfig.json` 严格检查小程序侧，`tsconfig.node.json` 检查 Node 侧（放宽 `noImplicitAny`/`strictNullChecks`，因为源码从 JS 迁移而来；`types/node-extensions.d.ts` 集中声明 `Error.status` 等动态字段）。改完 `.ts` 源码必须重跑 `npm run build` 并提交 `.js` 产物——CI 会用 `git diff --exit-code` 校验两者一致。CI 还会安装 pandoc，让 docx 产物测试真正执行；本地没装 pandoc 时该测试会跳过。
+
 ## 目录结构
 
 ```text

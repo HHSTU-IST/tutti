@@ -55,6 +55,10 @@ test("docx 产物含选项表格、连续题号、页脚域代码与页脚关系
   const { spawnSync } = require("node:child_process");
   const probe = spawnSync(process.env.PANDOC || "pandoc", ["--version"], { encoding: "utf8" });
   if (probe.error || probe.status !== 0) {
+    // CI 里 pandoc 是显式安装的前置条件；缺失说明环境配置坏了，不能静默跳过。
+    if (process.env.CI) {
+      throw new Error("CI 未找到 pandoc，docx 产物测试无法执行；检查工作流的安装步骤");
+    }
     t.skip("本机未安装 pandoc");
     return;
   }

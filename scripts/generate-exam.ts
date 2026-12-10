@@ -114,10 +114,10 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
     }
 
     let key = inputArg && !inputArg.endsWith(".md") ? inputArg : "";
-    let record = key ? examif[key] : null;
+    let record: any = key ? examif[key] : null;
 
     if (!record) {
-      const matchedEntry = entries.find(([, value]) => value && value.courseCode === courseCode);
+      const matchedEntry = entries.find(([, value]) => value && (value as any).courseCode === courseCode);
       if (!matchedEntry) {
         // 以前这里会退回 entries[0][1]——一旦 examif.json 里漏了本课程的记录，就会拿别的
         // 课程（courseName/yearRaw/termRaw/school 全都不是本课的）去出卷，产物看上去文件名对、
@@ -154,8 +154,8 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       versionRaw,
       paperVersion: versionRaw,
       courseName,
-      paperCode: record.paperCode || DEFAULT_EXAM_LAYOUT.paperCode,
-      targetMajor: record.targetMajor || DEFAULT_EXAM_LAYOUT.targetMajor,
+      paperCode: record.paperCode || (DEFAULT_EXAM_LAYOUT as any).paperCode,
+      targetMajor: record.targetMajor || (DEFAULT_EXAM_LAYOUT as any).targetMajor,
       // 组卷参数允许按课程覆盖（如 cv 把客观题压到 30 分），未写的字段沿用默认值。
       layout: Object.assign({}, DEFAULT_EXAM_LAYOUT, record.layout || {}),
       academicYear: calculateAcademicYear(yearRaw, termRaw),
