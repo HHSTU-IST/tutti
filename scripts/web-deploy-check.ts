@@ -77,7 +77,7 @@ function checkDataDir() {
       `数据目录在应用目录内：${DATA_DIR}\n` +
         `上传规则：${uploadRules.RULES_PATH}\n学员作业：${uploadRules.UPLOADS_DIR}\n` +
         "更新代码（重新拉取或覆盖部署）会连会话、上传规则与作业一起换掉；想长期保留就把 TUTTI_DATA_DIR 指到应用目录之外，" +
-        "再用 GET /api/health 的 dataDirBoots / dataDirFirstBootAt 复核重启后有没有被重置。",
+        "再用登录后的 GET /api/health 的 dataDirBoots / dataDirFirstBootAt 复核重启后有没有被重置（未登录只回 status/uptimeSec）。",
     );
     return;
   }

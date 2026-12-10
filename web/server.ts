@@ -94,7 +94,7 @@ function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
         req.socket.removeListener("timeout", onIdleTimeout);
         try {
           req.socket.setTimeout(0);
-        } catch { }
+        } catch {}
       }
       raw = "";
       if (ok) resolve(value);
@@ -658,7 +658,7 @@ function describeListenError(error, port, host) {
     EADDRINUSE: `端口 ${port} 已被占用：换一个 PORT，或先停掉占用它的进程`,
     EACCES: `没有权限监听 ${host}:${port}：1024 以下端口需要管理员/root 权限`,
     EADDRNOTAVAIL: `本机没有地址 ${host}：HOST 要用已存在的网卡地址，或直接用 0.0.0.0`,
-    ERR_SOCKET_BAD_PORT: `端口 ${process.env.PORT} 不是 0–65535 的整数（0 表示让系统随机分配）`,
+    ERR_SOCKET_BAD_PORT: `端口 ${port} 不是 0–65535 的整数（0 表示让系统随机分配）`,
   };
   const hint = hints[error.code];
   return hint ? `${error.message}（${hint}）` : error.message;
@@ -669,16 +669,35 @@ function startServer(options: any = {}) {
   const host = options.host ?? HOST;
 
   return new Promise<any>((resolve, reject) => {
-    const onError = (error) => reject(error);
-    // 用 once + 绑定成功后摘掉：本文件的 server 是模块级单例，测试会在同一进程里
-    // start/stop 多次，常驻监听器会越积越多，还会把错误 reject 到已经 settle 的旧 promise 上。
-    server.once("error", onError);
-    // 用 ?? 而非 ||：显式传 0 要表示"让系统分配临时端口"，不能被当成 falsy 落回默认 3000，
-    // 否则并发测试只能"先探一个空闲端口、关掉、再抢占"，端口会在关与抢之间被别人占用（EADDRINUSE）。
-    const listener = server.listen(port, host, () => {
+    // 两个一次性监听器都要在每条退出路径上成对摘掉：
+    //   · 'error'：listen 异步失败（端口被占/无权限/地址不存在）时 Node 只发事件，
+    //     没有监听器就会当成未捕获异常把进程崩掉（修复前的裸栈）；
+    //   · 'listening'：非法端口时 listen() 是**先挂好 'listening' 再校验参数**、
+    //     然后同步抛错的。这一支不摘掉它，下一次成功绑定会把这个残留回调触发一次
+    //     （实测：ReferenceError: Cannot access 'listener' before initialization，进程直接崩）。
+    // server 是模块级单例，测试会在同一进程里 start/stop 多次，常驻监听器还会越积越多。
+    const onError = (error) => {
+      server.removeListener("listening", onListening);
+      reject(error);
+    };
+    const onListening = () => {
       server.removeListener("error", onError);
-      resolve(listener);
-    });
+      // resolve server 本身：net.Server.listen() 返回的就是 this，不再借用局部变量，
+      // 免得回调早于赋值完成时踩到 TDZ。
+      resolve(server);
+    };
+
+    server.once("error", onError);
+    server.once("listening", onListening);
+    try {
+      // 用 ?? 而非 ||：显式传 0 要表示"让系统分配临时端口"，不能被当成 falsy 落回默认 3000，
+      // 否则并发测试只能"先探一个空闲端口、关掉、再抢占"，端口会在关与抢之间被别人占用（EADDRINUSE）。
+      server.listen(port, host);
+    } catch (error) {
+      server.removeListener("error", onError);
+      server.removeListener("listening", onListening);
+      reject(error);
+    }
   });
 }
 
@@ -700,4 +719,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { startServer, deploymentWarnings };
+module.exports = { startServer, deploymentWarnings, describeListenError };

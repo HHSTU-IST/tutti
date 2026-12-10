@@ -1,9 +1,12 @@
 name: CI
 
 on:
+  # 仓库默认分支是 master，此前只写了 main：Actions 的 runs total_count=0，
+  # 也就是这套门禁在 CI 上一次都没跑过。两个分支名都留着，切分支时不必再改。
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:

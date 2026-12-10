@@ -24,10 +24,10 @@ tutti 是可扩展的刷题助手，提供**网页版**和**微信小程序**两
 
 | 代码 | 课程           | 状态     |
 | ---- | -------------- | -------- |
-| `py` | Python 编程    | ✅        |
-| `al` | 数据结构与算法 | ✅        |
-| `ml` | 机器学习       | ✅        |
-| `cv` | 图像处理       | ✅        |
+| `py` | Python 编程    | ✅       |
+| `al` | 数据结构与算法 | ✅       |
+| `ml` | 机器学习       | ✅       |
+| `cv` | 图像处理       | ✅       |
 | `dl` | 深度学习       | 待建题库 |
 
 全部课程编译进同一个小程序 / 网页端，未开通的课程置灰不可进入。新增课程要改哪几处，见 [开发文档](docs/development.md) 的「新增一门课程」。
@@ -99,7 +99,8 @@ TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.ts
 
 - **`web/` 与 `data/` 要在一起**：服务运行期读 `../data/topic-*.ts` 与 `../data/accounts.json`，部署时带上整个仓库（或至少保持这两个目录的相对位置）。
 - **本网页版按单实例设计**：登录会话可落盘共享，但「进行中的练习」（组卷答案、判题进度）只在单个进程内存里、不跨实例共享。多实例轮询会让答题中途报「没有进行中的练习」；确需横向扩容时，请在反向代理上开启**会话粘滞**（同一浏览器固定打到同一实例）。
-- **数据持久化**：默认 `web/data` 在应用目录里，更新代码时容易被覆盖。用 `TUTTI_DATA_DIR` 指到应用目录之外，再用 `GET /api/health` 的 `dataDirBoots` / `dataDirFirstBootAt` 复核（重启后 `boots` 累加、`firstBootAt` 不变即正常）。
+- **数据持久化**：默认 `web/data` 在应用目录里，更新代码时容易被覆盖。用 `TUTTI_DATA_DIR` 指到应用目录之外，再登录后访问 `GET /api/health` 复核（重启后 `dataDirBoots` 累加、`dataDirFirstBootAt` 不变即正常；未登录时该接口只回 `status` / `uptimeSec`，不给部署画像）。
+- **安全响应头**：所有响应（含静态资源、API、错误页）统一带 `Content-Security-Policy`（`default-src 'self'`，无 `unsafe-inline`）、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`、`Permissions-Policy`。前端不得再加内联脚本 / 内联 `style=` 属性，否则会被 CSP 拦掉——需要内联时改文件，不要用 `unsafe-inline` 打开口子。
 - **历史口令已被阻断**：`data/accounts.json` 曾进过仓库历史，`admin2026` / `demo2026` 这两个值已被公开。命中它们的账号登录会返回 403，即使哈希验算通过；启动自检也会判失败。处置与轮换见 [开发文档 · 历史口令泄露的处置](docs/development.md#历史口令泄露的处置必读)。
 - **更新与回滚**：拉代码后重启即生效；改上传规则下一个请求就按新规则校验；改课 / 改角色服务端实时重算，无需重新登录。动手前先备份 `data/accounts.json` 与整个 `TUTTI_DATA_DIR`。
 

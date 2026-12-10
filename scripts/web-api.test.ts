@@ -53,7 +53,7 @@ async function call(pathname: string, options: any = {}) {
     data = null;
   }
 
-  return { status: response.status, data };
+  return { status: response.status, data, headers: response.headers };
 }
 
 async function login(username, password) {
@@ -71,18 +71,34 @@ test.after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
-test("健康检查免登录可用，且不泄露服务器路径", async () => {
+// 契约（安全审计后收紧）：`/api/health` 免登录只给存活信号，部署画像要带会话；
+// 任何情况下都不回显数据目录路径与运行时细节。原用例断言「免登录也能看到 dataDirBoots」，
+// 那正是本轮被判定为信息暴露的项，故改为断言未登录时该字段必须缺席。
+test("健康检查免登录可用但只回存活，且不泄露服务器路径", async () => {
   cookie = "";
   const health = await call("/api/health");
 
   assert.equal(health.status, 200);
   assert.equal(health.data.status, "ok");
-  assert.equal(typeof health.data.dataDirBoots, "number");
   assert.equal(typeof health.data.uptimeSec, "number");
+  // 存活探测的字段面要收窄：这三项合起来足够拼出部署画像（首次上线时间、重启次数、经营规模）。
+  assert.equal(health.data.dataDirBoots, undefined, "未登录不应回显数据目录启动次数");
+  assert.equal(health.data.dataDirFirstBootAt, undefined, "未登录不应回显首次启动时间");
+  assert.equal(health.data.courses, undefined, "未登录不应回显课程数量");
 
   const serialized = JSON.stringify(health.data);
   assert.equal(serialized.includes(tempDir), false, "健康检查不应回显数据目录路径");
   assert.equal(serialized.includes("node"), false, "健康检查不应回显运行时细节");
+});
+
+test("登录后的健康检查补回部署画像，供持久化复核", async () => {
+  await login("admin", "admin-pwd");
+  const health = await call("/api/health");
+
+  assert.equal(health.status, 200);
+  assert.equal(typeof health.data.dataDirBoots, "number");
+  assert.equal(typeof health.data.dataDirFirstBootAt, "string");
+  assert.equal(typeof health.data.courses, "number");
 });
 
 test("未登录时接口返回 401", async () => {
