@@ -5,4 +5,4 @@ const access: Record<string, boolean> = {
   cv: true
 };
 
-export = access;
+module.exports = access;

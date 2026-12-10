@@ -42,14 +42,14 @@
 
 | 字段          | 含义                                                  | 取值规则                                                                                                                                                            |
 | ------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `courseCode`  | 课程代码，决定文件名前缀，须与 `data/topic-*.js` 对应 | 如 `ml`、`cv`                                                                                                                                                       |
+| `courseCode`  | 课程代码，决定文件名前缀，须与 `data/topic-*.ts` 对应 | 如 `ml`、`cv`                                                                                                                                                       |
 | `courseName`  | 课程名称                                              | 原样写入试卷标题                                                                                                                                                    |
 | `yearRaw`     | 年份原始值                                            | `2025` → 2025-2026 学年（`termRaw` 为奇数时回退一年）                                                                                                               |
 | `termRaw`     | 学期原始值                                            | `1` → 第一学期，`2` → 第二学期                                                                                                                                      |
 | `versionRaw`  | 卷别默认值                                            | `A` / `B`                                                                                                                                                           |
 | `paperCode`   | 试卷代码                                              | 原样写入                                                                                                                                                            |
 | `targetMajor` | 适用对象                                              | 原样写入                                                                                                                                                            |
-| `layout`      | 可选，按课程覆盖组卷参数（题量、单题分值）            | 对象，未写的键沿用 `scripts/generate-exam.cjs` 的 `DEFAULT_EXAM_LAYOUT`；例如 `computer-vision` 设 `singleCount/judgeCount/fillCount` 为 10，使三种客观题合计 30 分 |
+| `layout`      | 可选，按课程覆盖组卷参数（题量、单题分值）            | 对象，未写的键沿用 `scripts/generate-exam.ts` 的 `DEFAULT_EXAM_LAYOUT`；例如 `computer-vision` 设 `singleCount/judgeCount/fillCount` 为 10，使三种客观题合计 30 分 |
 
 当前已配置 `machine-learning` 与 `computer-vision` 两条。专题顺序与专题名不写在这里，取自题库 `_config`（见 [开发文档 · 课程元数据的唯一真源](./development.md#课程元数据的唯一真源)）。
 
@@ -66,13 +66,13 @@
 ```text
 data/topic-<课程>.js   题库（_config 提供专题顺序与名称）
         ↓
-templates/examif.json  考试基本信息 + 组卷参数（scripts/exam-courses.cjs）
+templates/examif.json  考试基本信息 + 组卷参数（scripts/exam-courses.ts）
         ↓
-scripts/generate-exam.cjs  按知识点权重抽题、填充模板、计算分值
+scripts/generate-exam.ts  按知识点权重抽题、填充模板、计算分值
         ↓
 templates/exam-template.md 试卷模板（课程相关值用 {{占位符}}）
         ↓
-outputs/*.md   →   scripts/generate-exam-docx.cjs（pandoc + OOXML 改写）  →   outputs/*.docx
+outputs/*.md   →   scripts/generate-exam-docx.ts（pandoc + OOXML 改写）  →   outputs/*.docx
                           ↑ 读取 templates/export.json 与 latex-replace.json
 ```
 
@@ -80,10 +80,10 @@ outputs/*.md   →   scripts/generate-exam-docx.cjs（pandoc + OOXML 改写）  
 
 | 脚本                                       | 作用                                                                     |
 | ------------------------------------------ | ------------------------------------------------------------------------ |
-| `scripts/generate-exam.cjs`                | 组卷工厂：按知识点权重抽题、分值计算、模板填充、不覆盖旧版的落盘         |
-| `scripts/generate-exam-ml.cjs` / `-cv.cjs` | 各课程入口，把组卷参数交给工厂；直接执行时跑一次 CLI（生成 A、B 卷）     |
-| `scripts/exam-courses.cjs`                 | 各课程的组卷参数（每专题填空题数、默认文件名）                           |
-| `scripts/generate-exam-docx.cjs`           | 读 `export.json` 与 `latex-replace.json`，经 pandoc 转 docx 后改写 OOXML |
+| `scripts/generate-exam.ts`                | 组卷工厂：按知识点权重抽题、分值计算、模板填充、不覆盖旧版的落盘         |
+| `scripts/generate-exam-ml.ts` / `-cv.ts` | 各课程入口，把组卷参数交给工厂；直接执行时跑一次 CLI（生成 A、B 卷）     |
+| `scripts/exam-courses.ts`                 | 各课程的组卷参数（每专题填空题数、默认文件名）                           |
+| `scripts/generate-exam-docx.ts`           | 读 `export.json` 与 `latex-replace.json`，经 pandoc 转 docx 后改写 OOXML |
 
 ### 模板与配置
 
@@ -99,14 +99,14 @@ outputs/*.md   →   scripts/generate-exam-docx.cjs（pandoc + OOXML 改写）  
 
 ```bash
 # 生成 A、B 两卷（正文 + 答案），并触发 docx 导出
-node scripts/generate-exam-ml.cjs
-node scripts/generate-exam-cv.cjs
+node scripts/generate-exam-ml.ts
+node scripts/generate-exam-cv.ts
 
 # 显式指定 examif.json 里的配置键
-node scripts/generate-exam-ml.cjs machine-learning
+node scripts/generate-exam-ml.ts machine-learning
 
 # 只把已有的 Markdown 导出成 Word（跨平台同一条命令）
-node scripts/generate-exam-docx.cjs outputs/ml-2025-2-B.md
+node scripts/generate-exam-docx.ts outputs/ml-2025-2-B.md
 ```
 
 docx 导出有两个前提，缺一个就只在 Word 那步失败（Markdown 仍会生成）：`pandoc` 在 PATH 里；已执行 `npm install` 装好构建期依赖 `@xmldom/xmldom` 与 `jszip`。

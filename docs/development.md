@@ -17,7 +17,7 @@
 
 ## 项目架构
 
-仓库同时维护两条发布通道，共用 `data/topic-*.js` 题库与 `types/quiz-bank.ts` 类型，但登录、数据与作业存储各自独立。
+仓库同时维护两条发布通道，共用 `data/topic-*.ts` 题库与 `types/quiz-bank.ts` 类型，但登录、数据与作业存储各自独立。
 
 ### 两条通道
 
@@ -28,16 +28,16 @@
 
 ### 共用与关键约定
 
-- **题库**: `data/topic-*.js`（纯数据），全部内置于同一小程序 / 网页端；结构符合 `types/quiz-bank.ts`
+- **题库**: `data/topic-*.ts`（纯数据），全部内置于同一小程序 / 网页端；结构符合 `types/quiz-bank.ts`
 - **运行开关**: 小程序 `services/runtime-config.ts` 按环境自动选开发 / 生产配置；本地测试开关 `data/access.ts` 只在开发配置生效，生产开通由后台 `agents` 决定
 - **用户数据库**: 微信云数据库集合 `user_profiles`；作业上传直传云存储，记录写集合 `homework_uploads`（`services/homework.ts`，开关 `enableHomeworkUpload`）
-- **Node**: 统一要求 ≥ 22.6.0（`web/package.json` 的 `engines`；常量与比较逻辑在 `web/lib/node-version.cjs`，服务启动时会打印实际版本）。22.6.0 起内置 TS 类型剥离，网页版与小程序零依赖，不需要 `npm install`
+- **Node**: 统一要求 ≥ 22.6.0（`web/package.json` 的 `engines`；常量与比较逻辑在 `web/lib/node-version.ts`，服务启动时会打印实际版本）。22.6.0 起内置 TS 类型剥离，Node 侧零构建，运行期不需要 `npm install`；`npm install` 提供 tsc 类型检查与 docx 构建依赖。浏览器 `web/public/app.ts` 与云函数 `cloudfunctions/login/index.ts` 的 `.js` 产物由 `npm run build` 生成
 
 ## 目录结构
 
 ```text
 ├── cloudfunctions/ # 云函数：login（getWXContext 取 openid + 按 user_profiles.agents 返回开通）
-├── data/           # 题库 data/topic-*.js（纯数据）、本地测试开关、网页端账号表
+├── data/           # 题库 data/topic-*.ts（纯数据）、本地测试开关、网页端账号表
 ├── docs/           # 项目文档：development.md（本文件）、design.md（试卷智能体设计）
 ├── outputs/        # 试卷脚本的生成物（.md / .docx）
 ├── pages/          # 小程序页面
@@ -51,7 +51,7 @@
 
 ## 题库与答题引擎
 
-- **题库加载**：`data/topic-*.js` 按课程存储题库，是纯数据文件（`module.exports = { …JSON 文本… }`），结构符合 `QuizBank` 接口
+- **题库加载**：`data/topic-*.ts` 按课程存储题库，是纯数据文件（`module.exports = { …JSON 文本… }`），结构符合 `QuizBank` 接口
 - **答题引擎**：`services/quiz-engine.ts` 提供题目抽取、洗牌、选项随机化等核心功能
 - **页面渲染**：`pages/quiz/` 负责小程序端的题目展示和交互
 - **题型支持**：单选题、判断题、填空题
@@ -92,7 +92,7 @@
 - **落地**：文件存 `homework/<课程 ID>/<时间戳-随机串-安全文件名>`，记录含 `courseId` / `wechatOpenId` / `originalName` / `storedName` / `fileID` / `sizeBytes` / `uploadedAt`（ISO 字符串，与网页端记录同风格），结构定义在 `types/homework.ts`。
 - **删除**：**先删云存储文件、再删记录**——反过来会留下没人认领的文件；按文档 `_id` 删，客户端 SDK 只能删自己的。
 - **开关**：`services/runtime-config.ts` 的 `enableHomeworkUpload`，与 `enableCloudDatabase` 分开。作业还要占云存储额度，两件事该能分别开关；开发配置恒为 `false`（本地没有云环境，传上去只会失败），生产默认开。
-- **规则只有一份内嵌副本**：小程序读不到服务端的 `${TUTTI_DATA_DIR}/upload-rules.json`，`services/upload-rules.ts` 里保留同值默认值；`scripts/miniprogram-homework.test.cjs` 会比对两边的扩展名、大小上限、正则 `source` 以及同一批文件名下的校验结论，漂了就失败。**管理员在网页端改的规则不会影响小程序**，要改小程序侧得改这份代码再重新发布。
+- **规则只有一份内嵌副本**：小程序读不到服务端的 `${TUTTI_DATA_DIR}/upload-rules.json`，`services/upload-rules.ts` 里保留同值默认值；`scripts/miniprogram-homework.test.ts` 会比对两边的扩展名、大小上限、正则 `source` 以及同一批文件名下的校验结论，漂了就失败。**管理员在网页端改的规则不会影响小程序**，要改小程序侧得改这份代码再重新发布。
 
 ### 已支持课程
 
@@ -108,10 +108,10 @@
 
 ### 课程元数据的唯一真源
 
-课程标题、专题顺序、专题名（以及每个专题的单选/判断/填空内容）**只写在题库文件 `data/topic-*.js` 的 `_config` 里**。题库是纯数据文件——`module.exports =` 之后必须是一段能被严格 `JSON.parse` 解析的 JSON 文本，不许注释、尾逗号、单引号字符串或 TypeScript 语法：
+课程标题、专题顺序、专题名（以及每个专题的单选/判断/填空内容）**只写在题库文件 `data/topic-*.ts` 的 `_config` 里**。题库是纯数据文件——`module.exports =` 之后必须是一段能被严格 `JSON.parse` 解析的 JSON 文本，不许注释、尾逗号、单引号字符串或 TypeScript 语法：
 
 ```js
-// data/topic-py.js
+// data/topic-py.ts
 module.exports = {
   "_config": {
     "title": "Python 课程",
@@ -122,47 +122,47 @@ module.exports = {
 ```
 
 - 小程序端：`services/registry.ts` 只登记 `id → bank`，标题/专题都从 `_config` 读。
-- 网页端构建：`web/lib/catalog.cjs` 也直接读 `_config`（不再正则解析 `registry.ts`）。
-- 组卷脚本：`scripts/generate-exam.cjs` 从 `bank._config` 取专题顺序与名称。
-- `scripts/topic-bank.test.cjs` 会校验：注册表与 `data/topic-*.js` 一一对应、题库正文能被严格 `JSON.parse` 解析且与 `require` 结果一致、`data/` 下不再留旧的 `topic-*.ts`、`title` 非空、`topicOrder` 里的专题在题库中存在且 `topicNameMap` 有条目。
+- 网页端构建：`web/lib/catalog.ts` 也直接读 `_config`（不再正则解析 `registry.ts`）。
+- 组卷脚本：`scripts/generate-exam.ts` 从 `bank._config` 取专题顺序与名称。
+- `scripts/topic-bank.test.ts` 会校验：注册表与 `data/topic-*.ts` 一一对应、题库正文能被严格 `JSON.parse` 解析且与 `require` 结果一致、`data/` 下不再留旧的 `topic-*.js`、`title` 非空、`topicOrder` 里的专题在题库中存在且 `topicNameMap` 有条目。
 
 ### 新增一门课程（智能体）
 
-1. 新建题库 `data/topic-<id>.js`（纯数据，`module.exports =` 之后必须是严格合法的 JSON 文本），在 `_config` 里写好 `title`、`topicOrder`、`topicNameMap`；
+1. 新建题库 `data/topic-<id>.ts`（纯数据，`module.exports =` 之后必须是严格合法的 JSON 文本），在 `_config` 里写好 `title`、`topicOrder`、`topicNameMap`；
 2. 在 `services/registry.ts` 的 `AGENT_REGISTRY` 里登记 `{ id, bank }`（只需这两项）；
 3. 在 `data/access.ts` 里加该课程的本地测试开关（生产不受它影响，开通由后台 `agents` 决定）；
-4. 跑 `node --test`：注册表对齐、专题与题量校验都在 `scripts/topic-bank.test.cjs` 里；
-5. 要出试卷的话，在 `scripts/exam-courses.cjs` 的 `COURSES` 里加一行参数，并在 `templates/examif.json` 里补该课程的考试信息。
+4. 跑 `node --test`：注册表对齐、专题与题量校验都在 `scripts/topic-bank.test.ts` 里；
+5. 要出试卷的话，在 `scripts/exam-courses.ts` 的 `COURSES` 里加一行参数，并在 `templates/examif.json` 里补该课程的考试信息。
 
 ## 网页版实现
 
-网页版把同一套 `data/topic-*.js` 题库发布到浏览器，**题库权限由账号决定**：已付费课程可选，未付费课程不可选，管理员账号可进入全部题库。
+网页版把同一套 `data/topic-*.ts` 题库发布到浏览器，**题库权限由账号决定**：已付费课程可选，未付费课程不可选，管理员账号可进入全部题库。
 
 ### 题库来源
 
-`web/lib/banks.cjs` 启动时用 `web/lib/catalog.cjs` 的 `buildCatalogFromRepo()` 直接读仓库的 `data/topic-*.js`（经 `scripts/load-topic-bank.cjs`，就是普通 `require`——题库是纯数据，不需要类型剥离）。没有构建步骤、也没有第二份副本：改完题库重启服务即生效。
+`web/lib/banks.ts` 启动时用 `web/lib/catalog.ts` 的 `buildCatalogFromRepo()` 直接读仓库的 `data/topic-*.ts`（经 `scripts/load-topic-bank.ts`，就是普通 `require`——题库是纯数据（.ts 里只有 JSON），Node 原生类型剥离直接读取）。Node 侧没有构建步骤、也没有第二份副本：改完题库重启服务即生效。
 
-`load-ts-module.cjs` 只让 Node 干「删类型标注」这一件事（strip 模式；会顺带改写模块格式的 transform 模式在新版 Node 上已经取消，别依赖它），ESM→CommonJS 由文件里那几条显式规则完成。它现在只负责 `services/quiz-engine.ts`、`services/upload-rules.ts`、`data/access.ts` 这几个 TS 模块（题库已改为纯数据 `.js`，不走这条路）。因此**被 Node 侧加载的 TS 文件只用这几种写法**：type-only import（`import type { X } from "..."`）、`export function` / `export class` / `export const`、`export = <标识符>;`（`data/access.ts` 的写法）。用了别的 ESM 语法或不可擦除语法（`enum`、`namespace`、构造函数参数属性、`export = 表达式`）会立刻抛错并指名文件，不会静默跑成半个模块。
+`load-ts-module.ts` 只让 Node 干「删类型标注」这一件事（strip 模式；会顺带改写模块格式的 transform 模式在新版 Node 上已经取消，别依赖它），ESM→CommonJS 由文件里那几条显式规则完成。它现在只负责 `services/quiz-engine.ts`、`services/upload-rules.ts`、`data/access.ts` 这几个 TS 模块（题库已改为纯数据 `.js`，不走这条路）。因此**被 Node 侧加载的 TS 文件只用这几种写法**：type-only import（`import type { X } from "..."`）、`export function` / `export class` / `export const`、`export = <标识符>;`（`data/access.ts` 的写法）。用了别的 ESM 语法或不可擦除语法（`enum`、`namespace`、构造函数参数属性、`export = 表达式`）会立刻抛错并指名文件，不会静默跑成半个模块。
 
-代价是一条部署约束：**`web/` 与 `data/` 必须一起存在**（服务读的是 `../data/topic-*.js`），只拷贝 `web/` 目录是跑不起来的。课程标题与专题顺序同样取自题库 `_config`，与小程序端 `services/registry.ts` 同源。
+代价是一条部署约束：**`web/` 与 `data/` 必须一起存在**（服务读的是 `../data/topic-*.ts`），只拷贝 `web/` 目录是跑不起来的。课程标题与专题顺序同样取自题库 `_config`，与小程序端 `services/registry.ts` 同源。
 
 ### 权限模型
 
-- **判定在服务端完成**：`web/lib/auth.cjs` 的 `resolveEntitlements()` 是唯一权限来源。未开通课程的专题接口返回 403，题目根本不会下发到浏览器，前端改 JS 也拿不到。
+- **判定在服务端完成**：`web/lib/auth.ts` 的 `resolveEntitlements()` 是唯一权限来源。未开通课程的专题接口返回 403，题目根本不会下发到浏览器，前端改 JS 也拿不到。
 - **管理员**：`role` 为 `admin`，自动解锁全部题库，账号上的 `courses` 被忽略。
 - **普通用户**：只能用 `courses` 里登记的课程。
 - **判题也在服务端**：下发的题目不含 `correctAnswer` 与 `explain`，答案留在服务端会话里，`POST /api/quiz/check` 返回对错、正确答案和解析。
 
 ### 会话与运行数据
 
-- **会话默认落盘**：一个会话一个 JSON 文件，放在 `${TUTTI_DATA_DIR}/sessions/`，进程重启不掉线。多实例把 `TUTTI_DATA_DIR` 指向同一持久化目录即共用会话；每个请求都会核对文件，别处注销立即失效。权限也是每个请求按实时账号表重算的——`manage-accounts.cjs courses` 改课、或把账号提为管理员，进行中的会话下一个请求就生效，无需重新登录（删号则靠 `remove` 直接吊销该用户的会话文件）。
+- **会话默认落盘**：一个会话一个 JSON 文件，放在 `${TUTTI_DATA_DIR}/sessions/`，进程重启不掉线。多实例把 `TUTTI_DATA_DIR` 指向同一持久化目录即共用会话；每个请求都会核对文件，别处注销立即失效。权限也是每个请求按实时账号表重算的——`manage-accounts.ts courses` 改课、或把账号提为管理员，进行中的会话下一个请求就生效，无需重新登录（删号则靠 `remove` 直接吊销该用户的会话文件）。
 - 目录本身不共享时得自己接 Redis 之类共享存储，或设 `TUTTI_SESSION_STORE=memory` 退回单进程内存（重启掉线）。
 - **进行中的练习只在内存、且不跨实例共享**：组卷结果（含答案）不落盘（落盘会把答案写进磁盘、扩大泄露面），重启后重新组卷即可，已答题目与错题记录以浏览器端为准。代价是它在多实例轮询下会出问题——「在 A 实例组卷、判题打到 B 实例」会直接报「当前没有进行中的练习」。**本网页版按单实例设计**；若确需多实例，负载均衡必须开启会话粘滞（同一浏览器固定路由到同一实例）。启动日志与 `server.deploymentWarnings()` 会把这一点显式提示出来。
 - **上传文件落磁盘**：作业在 `${TUTTI_DATA_DIR}/uploads/`、管理员规则在 `${TUTTI_DATA_DIR}/upload-rules.json`，默认落在 `web/data`——该目录随发布一起被覆盖，线上必须把 `TUTTI_DATA_DIR` 指到持久化目录。
 - **启动记录**：每次启动都会更新 `${TUTTI_DATA_DIR}/runtime-state.json`（`firstBootAt` / `lastBootAt` / `boots`）。`GET /api/health` 会回显 `boots` 与 `firstBootAt`：重新发布后这两个值若重置，说明平台重建了数据目录，上传规则与作业其实没被保住——这是判断「目录到底持不持久」的唯一实测依据，别靠猜。
 - 会话 id 会被拼进文件名，所以读取前先卡 `^[a-f0-9]{32,128}$`，挡掉 `../` 这类路径穿越写法。
 
-**上传并发与内存预算**：网页端把整份 base64 请求体留在内存里解码，一条上传在峰值约占用 `文件字节数 × 3.5`（base64 编码 4/3× + JSON 字符串化 1× + Buffer 拷贝 1×）。总内存上限按 `maxSizeMb × 3.5 × TUTTI_MAX_CONCURRENT_UPLOADS` 估算，再把结果对齐实例 RSS 的 50%——例如 `maxSizeMb=200` + `gate=8` 就是约 `5.6 GB`，1GB 实例必须把两个数都调小。改上传规则里的 `maxSizeMb` 或环境变量 `TUTTI_MAX_CONCURRENT_UPLOADS` 都立即生效；公式在 `web/server.js` 的 `MAX_BODY_BYTES` 与 `web/lib/upload-gate.cjs` 的 `DEFAULT_MAX_CONCURRENT_UPLOADS` 之间保持一致。
+**上传并发与内存预算**：网页端把整份 base64 请求体留在内存里解码，一条上传在峰值约占用 `文件字节数 × 3.5`（base64 编码 4/3× + JSON 字符串化 1× + Buffer 拷贝 1×）。总内存上限按 `maxSizeMb × 3.5 × TUTTI_MAX_CONCURRENT_UPLOADS` 估算，再把结果对齐实例 RSS 的 50%——例如 `maxSizeMb=200` + `gate=8` 就是约 `5.6 GB`，1GB 实例必须把两个数都调小。改上传规则里的 `maxSizeMb` 或环境变量 `TUTTI_MAX_CONCURRENT_UPLOADS` 都立即生效；公式在 `web/server.ts` 的 `MAX_BODY_BYTES` 与 `web/lib/upload-gate.ts` 的 `DEFAULT_MAX_CONCURRENT_UPLOADS` 之间保持一致。
 
 运行期环境变量的完整表（含 `TUTTI_TRUST_PROXY` / `TUTTI_SESSION_STORE` / `TUTTI_ALLOW_LEAKED_PASSWORDS` 等）见 [README 的网页版部署](../README.md#网页版)。
 
@@ -175,7 +175,7 @@ module.exports = {
 - **命名说明**：不匹配时提示给学员的文字
 - **大小上限**：单文件 MB 数，上限 200 MB
 
-规则的读写在 `web/lib/upload-rules.cjs`：`checkFile()` 是唯一的校验入口（上传、删除都从这里过），`saveUpload()` 落盘时按「时间戳-随机串-安全名」重命名，`deleteUpload()` 只允许本人或管理员删，删文件时把 `storedName` 收敛成纯文件名再拼接——索引文件被手改过也越不出 `${TUTTI_DATA_DIR}/uploads/`。这套规则**只作用于网页端**，小程序端另有内嵌副本，见[「作业上传（小程序端）」](#作业上传小程序端)。
+规则的读写在 `web/lib/upload-rules.ts`：`checkFile()` 是唯一的校验入口（上传、删除都从这里过），`saveUpload()` 落盘时按「时间戳-随机串-安全名」重命名，`deleteUpload()` 只允许本人或管理员删，删文件时把 `storedName` 收敛成纯文件名再拼接——索引文件被手改过也越不出 `${TUTTI_DATA_DIR}/uploads/`。这套规则**只作用于网页端**，小程序端另有内嵌副本，见[「作业上传（小程序端）」](#作业上传小程序端)。
 
 规则的读写规则：
 
@@ -208,9 +208,9 @@ GET  /api/uploads           # 自己的上传记录；管理员看全部
 ### 已知限制
 
 - **上传跨端不互通**：网页版的作业在 `${TUTTI_DATA_DIR}/uploads/`，小程序的在微信云存储 + `homework_uploads` 集合，两边各自查看、各自删除（网页版走 `DELETE /api/uploads/:id`，小程序在页面上删），管理员看不到另一边。
-- **上传规则不跨端同步**：网页端的规则存在服务端，小程序读不到，用的是 `services/upload-rules.ts` 里的内嵌副本——改一边不影响另一边（一致性靠 `scripts/miniprogram-homework.test.cjs` 兜着）。
-- **题型仅单/判/填**：判题引擎只覆盖这三种，新增题型需同时改 `services/quiz-engine.ts`、`web/lib/engine.cjs` 与 `web/lib/banks.cjs`（可抽取的 `TYPES` 在那里）。
-- **前端视图状态写进 URL**：`?view=course|topics|quiz|summary&course=<id>&topic=<key>&count=<n>&type=<t>`，由 `web/public/app.js` 的 `show()` / `restoreFromUrl()` 维护；改视图切换逻辑时要同步这两处。
+- **上传规则不跨端同步**：网页端的规则存在服务端，小程序读不到，用的是 `services/upload-rules.ts` 里的内嵌副本——改一边不影响另一边（一致性靠 `scripts/miniprogram-homework.test.ts` 兜着）。
+- **题型仅单/判/填**：判题引擎只覆盖这三种，新增题型需同时改 `services/quiz-engine.ts`、`web/lib/engine.ts` 与 `web/lib/banks.ts`（可抽取的 `TYPES` 在那里）。
+- **前端视图状态写进 URL**：`?view=course|topics|quiz|summary&course=<id>&topic=<key>&count=<n>&type=<t>`，由 `web/public/app.ts` 的 `show()` / `restoreFromUrl()` 维护（编译产物 `app.js` 由 `npm run build` 生成）；改视图切换逻辑时要同步这两处。
 - **备份**：定期备份 `data/accounts.json`（账号与课程权限）与整个 `TUTTI_DATA_DIR`（会话、上传规则、作业文件）。
 
 ### 账号管理
@@ -218,14 +218,14 @@ GET  /api/uploads           # 自己的上传记录；管理员看全部
 账号表在 `data/accounts.json`，只存 `pbkdf2` 盐值与哈希，不存明文密码。用 CLI 维护：
 
 ```bash
-node scripts/manage-accounts.cjs init                                   # 首次初始化默认账号
-node scripts/manage-accounts.cjs list                                   # 查看账号与已购课程
-node scripts/manage-accounts.cjs add 张三 pwd1234 --courses py,ml        # 新增普通账号
-node scripts/manage-accounts.cjs add kefu pwd1234 --role admin          # 新增管理员
-node scripts/manage-accounts.cjs courses 张三 py,ml,al                  # 调整已购课程
-node scripts/manage-accounts.cjs passwd 张三 newpwd                     # 改密码
-node scripts/manage-accounts.cjs passwd admin --random                  # 随机生成强密码，只打印一次
-node scripts/manage-accounts.cjs remove 张三                            # 删除
+node scripts/manage-accounts.ts init                                   # 首次初始化默认账号
+node scripts/manage-accounts.ts list                                   # 查看账号与已购课程
+node scripts/manage-accounts.ts add 张三 pwd1234 --courses py,ml        # 新增普通账号
+node scripts/manage-accounts.ts add kefu pwd1234 --role admin          # 新增管理员
+node scripts/manage-accounts.ts courses 张三 py,ml,al                  # 调整已购课程
+node scripts/manage-accounts.ts passwd 张三 newpwd                     # 改密码
+node scripts/manage-accounts.ts passwd admin --random                  # 随机生成强密码，只打印一次
+node scripts/manage-accounts.ts remove 张三                            # 删除
 ```
 
 `init` 建的两个账号是 `admin`（管理员，全部题库）与 `demo`（仅 `py`）。密码不是固定的：默认随机生成并在 `init` 时打印一次，也可以在 `init` 前用 `TUTTI_ADMIN_PASSWORD` / `TUTTI_DEMO_PASSWORD` 指定。
@@ -240,18 +240,18 @@ node scripts/manage-accounts.cjs remove 张三                            # 删�
 
 - 登录时口令命中这两个值 → 即使哈希验算通过也返回 403，不发会话，并吊销该账号已有会话。
 - 服务启动自检：列出命中的账号，报告已吊销的会话数。
-- `node scripts/web-deploy-check.cjs`：命中即判失败（退出码 1），上线跑它就拦得住。
+- `node scripts/web-deploy-check.ts`：命中即判失败（退出码 1），上线跑它就拦得住。
 - 只想在本地演示、拿历史口令登一次：`TUTTI_ALLOW_LEAKED_PASSWORDS=1`（线上不要设）。
 
 你要做的处置：
 
-1. 逐个轮换：`node scripts/manage-accounts.cjs passwd <账号> --random`（`list` 看不出问题，得跑一次 `web-deploy-check` 确认没有账号命中）。
+1. 逐个轮换：`node scripts/manage-accounts.ts passwd <账号> --random`（`list` 看不出问题，得跑一次 `web-deploy-check` 确认没有账号命中）。
 2. 检查线上是否还有别处沿用这两个值（手工建过的账号、备份里的旧 `accounts.json`）。
 3. 要不要清历史由你决定：`git filter-repo --path data/accounts.json --invert-paths` 可以抹掉 blob，但会重写全部提交哈希、需要 force-push、协作方要重新克隆——**做了这一步才是真正撤销泄露**，否则只是承认它公开了。留着历史的代价是可以接受的（口令值已经算公开），前提是没有任何在用的账号还用它。
 
 ## 微信登录与开通（云函数）
 
-登录不再自建后台：`services/purchase.ts` 用 `wx.cloud.callFunction` 调 `login` 云函数（函数名在 `services/runtime-config.ts` 的 `loginFunctionName`），实现放在 `cloudfunctions/login/index.js`——它用 `cloud.getWXContext()` 直接取调用者 openid，所以**不需要 AppSecret、不需要 HTTPS 域名与备案**。返回格式：
+登录不再自建后台：`services/purchase.ts` 用 `wx.cloud.callFunction` 调 `login` 云函数（函数名在 `services/runtime-config.ts` 的 `loginFunctionName`），实现放在 `cloudfunctions/login/index.ts`（产物 `index.js` 由 `npm run build` 生成）——它用 `cloud.getWXContext()` 直接取调用者 openid，所以**不需要 AppSecret、不需要 HTTPS 域名与备案**。返回格式：
 
 ```json
 {
@@ -339,15 +339,15 @@ const access: Record<string, boolean> = {
 
 ```bash
 node --test                                   # 全部用例：小程序自检、接口、安全、运行数据、前端静态一致性
-node scripts/web-deploy-check.cjs             # 网页版启动前自检（账号表、默认密码、会话落盘、数据目录）
-node scripts/miniprogram-release-check.cjs    # 小程序发布前自检
+node scripts/web-deploy-check.ts             # 网页版启动前自检（账号表、默认密码、会话落盘、数据目录）
+node scripts/miniprogram-release-check.ts    # 小程序发布前自检
 ```
 
-网页端测试会临时起服务，并把会话、上传规则、作业文件全部指向临时目录（`TUTTI_DATA_DIR`、`TUTTI_ACCOUNTS_PATH`），不读写仓库里的真实数据，多个测试文件并行也不会互踩。`scripts/web-public.test.cjs` 还会检查前端静态资源的一致性（app.js 引用的 id 是否都存在、有没有 `alert()`、CSS 反模式等）。
+网页端测试会临时起服务，并把会话、上传规则、作业文件全部指向临时目录（`TUTTI_DATA_DIR`、`TUTTI_ACCOUNTS_PATH`），不读写仓库里的真实数据，多个测试文件并行也不会互踩。`scripts/web-public.test.ts` 还会检查前端静态资源的一致性（app.js 引用的 id 是否都存在、有没有 `alert()`、CSS 反模式等）。
 
-小程序侧的用例在 `scripts/miniprogram-quiz.test.cjs`：组卷队列（`buildPracticeQueue` 的范围、题量、缺口、题目结构）与错题去重都直接加载 `services/quiz-engine.ts` 断言；另外两条静态检查守的是「改了 `data` 字段名忘了改 wxml」这类只在真机上暴露的错误——`pages/*/*.wxml` 里的每个 `bindtap` 都要在页面 `.ts` 里有同名方法，每个 `{{变量}}` 都要在页面 `data` 里声明。
+小程序侧的用例在 `scripts/miniprogram-quiz.test.ts`：组卷队列（`buildPracticeQueue` 的范围、题量、缺口、题目结构）与错题去重都直接加载 `services/quiz-engine.ts` 断言；另外两条静态检查守的是「改了 `data` 字段名忘了改 wxml」这类只在真机上暴露的错误——`pages/*/*.wxml` 里的每个 `bindtap` 都要在页面 `.ts` 里有同名方法，每个 `{{变量}}` 都要在页面 `data` 里声明。
 
-作业上传的一致性在 `scripts/miniprogram-homework.test.cjs`：`services/upload-rules.ts`（经 `scripts/load-upload-rules.cjs` 做类型剥离后加载）与 `web/lib/upload-rules.cjs` 的规则取值、正则 `source`、同一批文件名下的校验结论逐项比对，另有开关在两套运行配置里都有显式取值、作业页已注册进 `app.json` 这类静态检查。
+作业上传的一致性在 `scripts/miniprogram-homework.test.ts`：`services/upload-rules.ts`（直接 require（Node 原生类型剥离））与 `web/lib/upload-rules.ts` 的规则取值、正则 `source`、同一批文件名下的校验结论逐项比对，另有开关在两套运行配置里都有显式取值、作业页已注册进 `app.json` 这类静态检查。
 
 ## 部署清单
 
@@ -355,7 +355,7 @@ node scripts/miniprogram-release-check.cjs    # 小程序发布前自检
 
 ### 网页版
 
-`node scripts/web-deploy-check.cjs` 会把下面能自动判定的项跑一遍。
+`node scripts/web-deploy-check.ts` 会把下面能自动判定的项跑一遍。
 
 - [x] 默认密码不再硬编码：`init` 生成的密码是随机的（也可用 `TUTTI_ADMIN_PASSWORD` / `TUTTI_DEMO_PASSWORD` 指定），自检脚本会复核存量账号是否还在用 `admin2026` / `demo2026`
 - [x] `data/accounts.json` 已 `git rm --cached` 并写入 `.gitignore`，账号盐值与哈希不进公开仓库（真源只有这一份，服务端直接读它）
@@ -363,7 +363,7 @@ node scripts/miniprogram-release-check.cjs    # 小程序发布前自检
 
 ### 小程序
 
-`node scripts/miniprogram-release-check.cjs` 逐项自检（`[手工]` 项脚本判不了，需人工确认）：
+`node scripts/miniprogram-release-check.ts` 逐项自检（`[手工]` 项脚本判不了，需人工确认）：
 
 - [x] 生产登录走 `login` 云函数：`cloudfunctions/login` 已入库（`cloud.getWXContext()` 取 openid，不需要 AppSecret 与备案域名），`project.config.json` 配了 `cloudfunctionRoot`，`services/purchase.ts` 用 `wx.cloud.callFunction` 调它——这三条自检逐项核对
 - [ ] `cloudfunctions/login` 已上传到云开发：开发者工具里右键该目录 →「上传并部署：云端安装依赖」`[手工]`
@@ -391,14 +391,14 @@ node scripts/miniprogram-release-check.cjs    # 小程序发布前自检
 
 ```bash
 # 按 templates/examif.json 里该课程的配置，生成 A、B 两卷（正文 + 答案），并触发 docx 导出
-node scripts/generate-exam-ml.cjs
-node scripts/generate-exam-cv.cjs
+node scripts/generate-exam-ml.ts
+node scripts/generate-exam-cv.ts
 
 # 显式指定 examif.json 里的配置 key
-node scripts/generate-exam-ml.cjs machine-learning
+node scripts/generate-exam-ml.ts machine-learning
 
 # 只把已有的 Markdown 导出成 Word（跨平台同一条命令）
-node scripts/generate-exam-docx.cjs outputs/ml-2025-2-B.md
+node scripts/generate-exam-docx.ts outputs/ml-2025-2-B.md
 ```
 
 docx 导出有两个前提，少一个就只在 Word 那一步失败（Markdown 仍会生成）：

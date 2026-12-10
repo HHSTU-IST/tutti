@@ -2,10 +2,10 @@
  * 小程序端作业上传的类型定义。
  *
  * 网页版的规则与记录存在服务端的 `TUTTI_DATA_DIR` 里，小程序拿不到（也不该依赖备案域名），
- * 所以这里是同一套结构的第二处定义；两边的一致性由 `scripts/miniprogram-homework.test.cjs` 锁住。
+ * 所以这里是同一套结构的第二处定义；两边的一致性由 `scripts/miniprogram-homework.test.ts` 锁住。
  */
 
-/** 上传规则：与网页端 `web/lib/upload-rules.cjs` 的 `DEFAULT_RULES` 同结构。 */
+/** 上传规则：与网页端 `web/lib/upload-rules.ts` 的 `DEFAULT_RULES` 同结构。 */
 export interface UploadRules {
   /** 允许的扩展名，统一带点、小写，例如 `.pdf`。 */
   allowedExtensions: string[];

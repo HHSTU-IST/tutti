@@ -31,7 +31,7 @@ export function shuffle<T>(list: T[]): T[] {
 
 export function pickRandomMany<T>(list: T[], count: number): T[] {
   if (count <= 0) return [];
-  // 与 web/lib/engine.cjs::pickRandomMany 严格同步：部分 Fisher-Yates，只交换前 k 位。
+  // 与 web/lib/engine.ts::pickRandomMany 严格同步：部分 Fisher-Yates，只交换前 k 位。
   // 全 shuffle 再 slice 与它分布相同，但成本 O(n) vs O(k)，小程序题库越大越吃亏。
   const k = Math.min(count, list.length);
   const pool = list.slice();

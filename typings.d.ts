@@ -1,4 +1,4 @@
-declare function require<T = any>(path: string): T;
+// require 由 @types/node 提供（含 main/cache/resolve）。
 
 declare function App<T extends object>(options: T & {
   onLaunch?(): void;

@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "CommonJS",
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "moduleDetection": "force",
+    "types": [
+      "node"
+    ],
+    "noCheck": true,
+    "checkJs": false
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "web/**/*.ts",
+    "data/topic-*.ts",
+    "cloudfunctions/**/*.ts",
+    "typings.d.ts"
+  ]
+}

@@ -27,3 +27,6 @@ exports.main = async () => {
     return { openId: OPENID, agents: {}, error: String((error && error.message) || error) };
   }
 };
+
+
+//# sourceURL=D:\GitHub\tutti\cloudfunctions\login\index.ts

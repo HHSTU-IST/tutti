@@ -64,16 +64,16 @@ tutti 是可扩展的刷题助手，提供**网页版**和**微信小程序**两
 ### 管理员
 
 1. 用 `admin` 账号登录网页版，**全部题库自动解锁**（普通账号只能进已登记的课程）。
-2. **开通课程（网页端）**：`node scripts/manage-accounts.cjs courses <账号> py,ml`。完整 CLI 见 [开发文档 · 账号管理](docs/development.md#账号管理)。
+2. **开通课程（网页端）**：`node scripts/manage-accounts.ts courses <账号> py,ml`。完整 CLI 见 [开发文档 · 账号管理](docs/development.md#账号管理)。
 3. **上传规则**：课程页底部「上传规则设置」面板改允许格式、文件名正则、命名说明、大小上限，保存后对所有学员的后续上传立即生效，校验在服务端。注意这套规则**只管网页端**：小程序用的是同值的内嵌副本，要改小程序侧得改代码再重新发布。
 4. **学员作业**：网页版在课程页「作业上传」面板查看，管理员可删任意一条（`DELETE /api/uploads/<记录 id>`）。**小程序作业是另一套**：文件在微信云存储、记录在 `homework_uploads` 集合，须在云开发控制台查看与清理；两边互不可见。
 5. **开通课程（小程序）**：在云开发控制台把该用户文档的 `user_profiles.agents.<课程>` 改成 `true`，学员在首页点「刷新授权」后生效（不必卸载重进；退出登录再重新登录也一样，无需在网页端操作）。
 
 ## 部署与运行
 
-两条发布通道共用 `data/topic-*.js` 这一份题库，可只上一边，也可两边都上。
+两条发布通道共用 `data/topic-*.ts` 这一份题库，可只上一边，也可两边都上。
 
-> **运行环境**：Node ≥ 22.6.0（`22.6.0` 起内置 TS 类型剥离，网页版与小程序零依赖）。组卷 Word 导出额外需要 `pandoc` 和构建期依赖（`npm install` 安装 `@xmldom/xmldom` 与 `jszip`）。小程序端由微信开发者工具编译，不受 Node 版本限制。
+> **运行环境**：Node ≥ 22.6.0（`22.6.0` 起内置 TS 类型剥离）。全部源码均为 TypeScript：Node 侧直接运行 `.ts`，无需构建；浏览器前端与微信云函数的 `.js` 产物由 `npm run build` 从 `.ts` 源码生成。组卷 Word 导出额外需要 `pandoc`；先 `npm install` 装好 `@xmldom/xmldom`、`jszip`、`typescript`、`@types/node`。小程序端由微信开发者工具编译，不受 Node 版本限制。
 
 | 通道       | 入口       | 登录方式               | 运行形态               |
 | ---------- | ---------- | ---------------------- | ---------------------- |
@@ -82,22 +82,22 @@ tutti 是可扩展的刷题助手，提供**网页版**和**微信小程序**两
 
 ### 网页版
 
-**没有构建步骤，也没有需要同步的副本**：题库（`data/topic-*.js`）与账号表（`data/accounts.json`）都是运行期直接读，改完重启即生效。
+**Node 侧没有构建步骤，也没有需要同步的副本**：题库（`data/topic-*.ts`）与账号表（`data/accounts.json`）都是运行期直接读，改完重启即生效。
 
 ```bash
 # 1) 初始化账号（仅首次；密码随机生成并只打印一次）
-node scripts/manage-accounts.cjs init
+node scripts/manage-accounts.ts init
 
 # 2) 启动前自检（账号表、历史泄露口令、会话落盘、运行数据目录）
-node scripts/web-deploy-check.cjs     # 等价于 npm run check:web
+node scripts/web-deploy-check.ts     # 等价于 npm run check:web
 
 # 3) 启动（无第三方依赖）
-PORT=3000 HOST=0.0.0.0 node web/server.js
+PORT=3000 HOST=0.0.0.0 node web/server.ts
 # 有持久化目录的机器上，把会话/规则/作业都指到那里，别留在随代码更新的 web/data：
-TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.js
+TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.ts
 ```
 
-- **`web/` 与 `data/` 要在一起**：服务运行期读 `../data/topic-*.js` 与 `../data/accounts.json`，部署时带上整个仓库（或至少保持这两个目录的相对位置）。
+- **`web/` 与 `data/` 要在一起**：服务运行期读 `../data/topic-*.ts` 与 `../data/accounts.json`，部署时带上整个仓库（或至少保持这两个目录的相对位置）。
 - **本网页版按单实例设计**：登录会话可落盘共享，但「进行中的练习」（组卷答案、判题进度）只在单个进程内存里、不跨实例共享。多实例轮询会让答题中途报「没有进行中的练习」；确需横向扩容时，请在反向代理上开启**会话粘滞**（同一浏览器固定打到同一实例）。
 - **数据持久化**：默认 `web/data` 在应用目录里，更新代码时容易被覆盖。用 `TUTTI_DATA_DIR` 指到应用目录之外，再用 `GET /api/health` 的 `dataDirBoots` / `dataDirFirstBootAt` 复核（重启后 `boots` 累加、`firstBootAt` 不变即正常）。
 - **历史口令已被阻断**：`data/accounts.json` 曾进过仓库历史，`admin2026` / `demo2026` 这两个值已被公开。命中它们的账号登录会返回 403，即使哈希验算通过；启动自检也会判失败。处置与轮换见 [开发文档 · 历史口令泄露的处置](docs/development.md#历史口令泄露的处置必读)。
@@ -127,7 +127,7 @@ TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.js
 5. **本地调试**：把 `data/access.ts` 里要测的课程置为 `true`，开发者工具扫码登录即可进入（详见 [开发文档](docs/development.md) 的「扫码测试登录」）。
 6. **发布**：开发者工具右上角「上传」填版本号 → 微信公众平台「版本管理」提交审核 → 审核通过点「发布」。体验版（`envVersion=trial`）与正式版走同一套生产配置，可先做真机验证。
 
-**发布前自检**：`node scripts/miniprogram-release-check.cjs`（或 `npm run check:miniprogram`），退出码非 0 即还有未通过项；`[手工]` 项脚本判不了，需人工确认。清单见 [开发文档 · 部署清单](docs/development.md#部署清单)。
+**发布前自检**：`node scripts/miniprogram-release-check.ts`（或 `npm run check:miniprogram`），退出码非 0 即还有未通过项；`[手工]` 项脚本判不了，需人工确认。清单见 [开发文档 · 部署清单](docs/development.md#部署清单)。
 
 ## 文档与目录
 
@@ -141,7 +141,7 @@ TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.js
 
 ```text
 ├── cloudfunctions/ # 云函数：login（取 openid + 返回课程开通）
-├── data/           # 题库 topic-*.js（纯数据）、本地测试开关、网页端账号表
+├── data/           # 题库 topic-*.ts（纯数据）、本地测试开关、网页端账号表
 ├── docs/           # development.md、design.md
 ├── outputs/        # 试卷脚本的生成物
 ├── pages/          # 小程序页面

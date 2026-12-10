@@ -32,6 +32,7 @@ miniprogram_npm
 node_modules
 dist
 performance
+.tmp*
 
 *.pdf
 

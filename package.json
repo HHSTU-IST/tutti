@@ -4,15 +4,19 @@
   "private": true,
   "description": "刷题助手（tutti）：网页端 + 微信小程序，零依赖题库刷题与作业上传",
   "scripts": {
-    "test": "node --test scripts/",
-    "check:web": "node scripts/web-deploy-check.cjs",
-    "check:miniprogram": "node scripts/miniprogram-release-check.cjs"
+    "build": "node scripts/build-runtime-assets.ts",
+    "test": "node --test scripts/*.test.ts",
+    "check:web": "node scripts/web-deploy-check.ts",
+    "check:miniprogram": "node scripts/miniprogram-release-check.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit"
   },
   "engines": {
     "node": ">=22.6.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@xmldom/xmldom": "^0.9.12",
-    "jszip": "^3.10.2"
+    "jszip": "^3.10.2",
+    "typescript": "^5.9.3"
   }
 }

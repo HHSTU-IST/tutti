@@ -6,11 +6,14 @@
     "noImplicitThis": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true
+    "forceConsistentCasingInFileNames": true,
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "app.ts",
-    "data/**/*.ts",
+    "data/access.ts",
     "pages/**/*.ts",
     "services/**/*.ts",
     "types/**/*.ts",

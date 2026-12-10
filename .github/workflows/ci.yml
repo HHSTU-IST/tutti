@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    name: node --test (zero-dependency gate)
+    name: node --test (TypeScript sources)
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -18,7 +18,13 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
+      - name: Install build dependencies
+        run: npm install
+      - name: Build browser and cloud-function JS artifacts
+        run: npm run build
+      - name: Typecheck
+        run: npm run typecheck
       - name: Run test suite
-        run: node --test scripts/
+        run: npm test
       - name: Miniprogram release self-check
-        run: node scripts/miniprogram-release-check.cjs
+        run: node scripts/miniprogram-release-check.ts

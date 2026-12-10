@@ -4,7 +4,7 @@ import type { UploadCheckResult, UploadRules } from "../types/homework";
  * 小程序侧的默认上传规则。
  *
  * 网页端的规则由管理员在课程页改、存在服务端的运行数据目录里；小程序读不到那个文件，也不该
- * 为此申请备案域名，所以这里保留一份同值副本。两边必须一致：`scripts/miniprogram-homework.test.cjs`
+ * 为此申请备案域名，所以这里保留一份同值副本。两边必须一致：`scripts/miniprogram-homework.test.ts`
  * 会比对扩展名、大小上限与正则来源，改漂了会失败。
  */
 export function defaultUploadRules(): UploadRules {
@@ -33,7 +33,7 @@ export function describeUploadRules(rules: UploadRules): {
  * 上传前先在本机校验：报错要具体到「哪种格式不允许 / 文件名该怎么写」，而不是笼统的「上传失败」。
  *
  * 网页端这道校验在服务端（改前端绕不过）；小程序是直传云存储，客户端这道就是唯一一道，
- * 所以规则与文案都跟 `web/lib/upload-rules.cjs` 的 `checkFile` 保持一致。
+ * 所以规则与文案都跟 `web/lib/upload-rules.ts` 的 `checkFile` 保持一致。
  */
 export function checkHomeworkFile(fileName: string, sizeBytes: number, rules: UploadRules): UploadCheckResult {
   const name = String(fileName || "");
