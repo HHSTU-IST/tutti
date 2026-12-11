@@ -24,15 +24,13 @@ outputs/*.docx
 # Node
 *.lock
 
-# 文档站构建产物（scripts/build-docs-site.ts 的输出，CI 里现编现传 Pages，不入库）
-_site/
-
 # 工具缓存
 .rumdl_cache/
 
 .workbuddy
 miniprogram_npm
 node_modules
+# 单文件二进制（Node SEA）的构建产物：dist/sea 是中间物，dist/*.exe 等成品同样只在本机/CI 出现
 dist
 performance
 .tmp*
