@@ -87,35 +87,40 @@ jobs:
         run: |
           set -euo pipefail
           BIN="$(ls dist/tutti-* | head -1)"
-          echo "产物: $BIN（$(wc -c < "$BIN") 字节）"
-          "$BIN" version | tee version.log
+          # 变量一律写成花括号形式：macOS 自带 bash 3.2 按字节解析标识符，
+          # 像 `$BIN（` 这种「变量紧跟全角括号」会被读成名为 `$BIN\xef\xbc\x88` 的变量，
+          # 在 set -u 下直接报 unbound variable（ubuntu 的 bash 5 不这样，所以只红 macOS）。
+          echo "产物: ${BIN} size=$(wc -c < "${BIN}")"
+          "${BIN}" version | tee version.log
           grep -Eq '^tutti [0-9]+\.[0-9]+\.[0-9]+' version.log
 
-          "$BIN" accounts init > accounts-init.log 2>&1
+          "${BIN}" accounts init > accounts-init.log 2>&1
           grep -q '已写入账号' accounts-init.log
 
-          "$BIN" serve --port=0 --host=127.0.0.1 > serve.log 2>&1 &
+          "${BIN}" serve --port=0 --host=127.0.0.1 > serve.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          trap 'kill "${SERVER_PID}" 2>/dev/null || true' EXIT
 
           for _ in $(seq 1 60); do
             grep -q 'http://localhost:[0-9]\+' serve.log && break
             sleep 0.5
           done
           PORT="$(grep -oE 'http://localhost:[0-9]+' serve.log | head -1 | cut -d: -f3)"
-          test -n "$PORT" || { echo "没拿到监听端口"; cat serve.log; exit 1; }
-          echo "监听端口: $PORT"
+          test -n "${PORT}" || { echo "没拿到监听端口"; cat serve.log; exit 1; }
+          echo "监听端口: ${PORT}"
 
-          curl -fsS "http://127.0.0.1:$PORT/" | grep -qi '<title>'
-          curl -fsSI "http://127.0.0.1:$PORT/app.js" -o /dev/null -w 'app.js %{http_code}\n'
-          curl -fsSI "http://127.0.0.1:$PORT/style.css" -o /dev/null -w 'style.css %{http_code}\n'
-          HEALTH="$(curl -fsS "http://127.0.0.1:$PORT/api/health")"
-          echo "health: $HEALTH"
+          curl -fsS "http://127.0.0.1:${PORT}/" | grep -qi '<title>'
+          curl -fsSI "http://127.0.0.1:${PORT}/app.js" -o /dev/null -w 'app.js %{http_code}\n'
+          curl -fsSI "http://127.0.0.1:${PORT}/style.css" -o /dev/null -w 'style.css %{http_code}\n'
+          HEALTH="$(curl -fsS "http://127.0.0.1:${PORT}/api/health")"
+          echo "health: ${HEALTH}"
           # 未登录只该拿到存活信号，拿不到部署画像（f1aef0c 定下的契约，产物里同样成立）。
-          echo "$HEALTH" | grep -q '"status":"ok"'
-          ! echo "$HEALTH" | grep -q 'dataDirBoots'
-          # 题库随快照走：课程数必须等于打包时仓库里的题库数。
-          grep -Eq '课程: (al|cv|ml|py)\([0-9]+\)(  (al|cv|ml|py)\([0-9]+\)){3}' serve.log
+          echo "${HEALTH}" | grep -q '"status":"ok"'
+          ! echo "${HEALTH}" | grep -q 'dataDirBoots'
+          # 题库随快照走：课程清单与四门课的题量必须与源码态逐项一致。
+          grep -Eq '课程: al, cv, ml, py' serve.log
+          grep -Eq 'al:85 +cv:153 +ml:306 +py:162' serve.log
+          "${BIN}" --help | grep -q 'serve'
 
       - name: Checksums
         shell: bash
