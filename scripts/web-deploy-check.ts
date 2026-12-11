@@ -5,6 +5,7 @@ const auth = require("../web/lib/auth.ts");
 const uploadRules = require("../web/lib/upload-rules.ts");
 const { DATA_DIR, ensureWritable, isInsideAppDir } = require("../web/lib/data-dir.ts");
 const { deploymentWarnings } = require("../web/lib/deployment-warnings.ts");
+const openLogin = require("../web/lib/open-login.ts");
 const { createReporter } = require("./check-report.ts");
 
 const reporter = createReporter();
@@ -13,6 +14,19 @@ const reporter = createReporter();
 const report = (passed, title, detail) => reporter.report(passed ? "ok" : "fail", title, detail);
 
 function checkAccounts() {
+  // 免登录形态（单文件二进制的默认）下这两项不构成问题：账号表整份不存在也照常可用。
+  // 照常报 [!!] 会把人支去跑一次没用的 accounts init，甚至怀疑程序坏了。
+  if (openLogin.OPEN_LOGIN) {
+    reporter.report(
+      "hint",
+      "登录校验已关闭",
+      "当前免登录，账号表可以不存在。要让这个端口对别人开放，应恢复口令：" +
+        "TUTTI_OPEN_LOGIN=0 并重启，再执行 node scripts/manage-accounts.ts init。\n" +
+        `当前取值：TUTTI_OPEN_LOGIN=${process.env.TUTTI_OPEN_LOGIN || "未设置（按运行形态判定）"}`,
+    );
+    return;
+  }
+
   let users = [];
   try {
     users = auth.readAccounts().users;

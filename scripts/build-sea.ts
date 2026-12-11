@@ -109,19 +109,22 @@ function resolveModule(fromId, spec) {
 // 静态抓不到——这类必须已在运行期被 web/lib/packaged.ts 的资产分支接管，否则打包产物会缺料，
 // 所以这里把它们收集出来在构建日志里点名，不做静默处理。
 function scanRequires(source, id) {
+  // 计数与抠依赖都只看去掉注释后的代码：本仓多个文件的说明注释里就写着 `require()`（SEA 那条
+  // 硬限制），把它当一次真调用会让告警长期挂着假阳性，真出现动态 require 时反而看不出来。
+  const code = source.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
   const literal = /require\(\s*["'`]([^"'`=\n]+)["'`]\s*\)/g;
   const specs = new Set();
   const dynamic = [];
 
-  let match = literal.exec(source);
+  let match = literal.exec(code);
   while (match) {
     specs.add(match[1]);
-    match = literal.exec(source);
+    match = literal.exec(code);
   }
 
   const anyRequire = /\brequire\s*\(/g;
-  const literalCount = (source.match(/require\(\s*["'`]/g) || []).length;
-  const total = (source.match(anyRequire) || []).length;
+  const literalCount = (code.match(/require\(\s*["'`]/g) || []).length;
+  const total = (code.match(anyRequire) || []).length;
   if (total > literalCount) dynamic.push(`${id}: 有 ${total - literalCount} 处非字面量 require`);
 
   return { specs: [...specs], dynamic };

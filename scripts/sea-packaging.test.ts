@@ -182,6 +182,11 @@ test("app.cjs 独立可跑：version / help / 未知命令", () => {
   assert.match(help.stdout, /tutti gui/, "帮助里要写出 gui 子命令");
   assert.match(help.stdout, /--open/);
   assert.match(help.stdout, /TUTTI_BROWSER_PATH/);
+  // 免登录开关与窗口配置隔离都得在帮助里看得见：exe 用户手上没有仓库文档，
+  // 「为什么还要口令 / 浏览器配置被写到哪了」只能靠 help 自查。
+  assert.match(help.stdout, /TUTTI_OPEN_LOGIN/, "帮助要给出免登录开关");
+  assert.match(help.stdout, /TUTTI_BROWSER_PROFILE_DIR/);
+  assert.match(help.stdout, /登录校验: /, "帮助要如实报出当前是免登录还是要口令");
 
   // 顺带一条隐性门禁：本文件所有 runBundle 的 stdout 都是管道，若哪天自动开窗口不再受
   // isTTY 约束，这几条测试会在每台开发机/CI runner 上真弹出浏览器——那时这些断言会先红。

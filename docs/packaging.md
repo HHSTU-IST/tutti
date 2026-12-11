@@ -28,7 +28,7 @@ node scripts/build-sea.ts # 产出 dist/tutti-<版本>-<平台>-<架构>[.exe]
 
 | 项 | 实测值 |
 | --- | --- |
-| 打进快照的模块 | 20 个，`app.cjs` 106,775 字节 |
+| 打进快照的模块 | 22 个，`app.cjs` 122,888 字节 |
 | 打进快照的资产 | 9 项（前端 3 + 题库 JSON 4 + 课程清单 + 构建信息） |
 | 成品体积 | 83.4 MB |
 | 构建耗时 | 约 11 秒 |
@@ -38,7 +38,7 @@ node scripts/build-sea.ts # 产出 dist/tutti-<版本>-<平台>-<架构>[.exe]
 ## 三、子命令
 
 ```text
-tutti serve [--port=3000] [--host=0.0.0.0] [--open|--no-open]   启动网页版（直接运行 tutti 等价）
+tutti serve [--port=3000] [--host=127.0.0.1] [--open|--no-open]  启动网页版（直接运行 tutti 等价）
 tutti gui                                                       等价于 serve --open，强制开应用窗口
 tutti accounts <init|list|add|courses|passwd|remove> [参数]
 tutti version                                 版本、构建时间、打包用 Node、运行数据目录
@@ -49,7 +49,7 @@ tutti help
 
 ### 桌面窗口（GUI）
 
-做法是**让系统里已有的 Chromium 内核浏览器充当窗口宿主**：`msedge.exe --app=http://127.0.0.1:PORT --window-size=1240,860` 开出来的是没有地址栏、没有标签页的独立窗口，视觉上就是原生 app，而实现只用内置的 `child_process`——一行依赖都不加，SEA 打包链、三平台 CI、147+ 条回归全都不用动。
+做法是**让系统里已有的 Chromium 内核浏览器充当窗口宿主**：`msedge.exe --app=http://127.0.0.1:PORT --window-size=1240,860 --no-first-run --no-default-browser-check --user-data-dir=<数据目录>/browser-profile` 开出来的是没有地址栏、没有标签页的独立窗口，视觉上就是原生 app，而实现只用内置的 `child_process`——一行依赖都不加，SEA 打包链与三平台 CI 都不受影响，回归只需为这一层补几条纯依赖注入的用例（全套现在 164 条）。
 
 **为什么不是 Electron / Tauri**（这条是硬约束逼出来的，不是嫌麻烦）：实测 SEA 快照内 `require()` 读不到 exe 旁边的磁盘文件（`No such built-in module: <绝对路径>`），所以任何原生窗口插件（`.node`）都进不了单文件；要嵌窗口就必须再带一个宿主进程，等于把「一个 exe 交付」这个卖点推翻，还要给三平台 CI 加 Rust 或 Electron 工具链。
 
@@ -60,7 +60,7 @@ tutti help
 | 宿主查找 | Windows：Edge（`Program Files`、`Program Files (x86)`、`%LOCALAPPDATA%`）→ Chrome → Brave → Vivaldi → Opera → 360 极速/360 安全/QQ/搜狗/CentBrowser；macOS：Chrome → Edge → Chromium → Brave 的 `/Applications` 本体；Linux：`google-chrome*` / `microsoft-edge*` / `brave-browser` / `chromium*` / `/snap/bin/chromium`。**只查绝对安装位置，不做 PATH 查找**（学员机器上浏览器基本不在 PATH，但在这些目录里）。 |
 | 一个都没找到 | 退回系统默认浏览器（Windows 走 `cmd.exe /c start "" <url>`——`start` 是 cmd 内建命令且首参是窗口标题，两个细节漏一个就静默失败；macOS `open`；Linux `xdg-open`）。 |
 | 还是失败 | 只打印一行中文提示并给出可复制的网址，**服务照常可用**；`spawn` 同步抛错、子进程 `error` 事件、路径写错全部兜住，不会把服务带崩。 |
-| 登录状态 | 默认复用浏览器现有配置，所以关掉窗口再开还在登录态。想给 exe 单独隔离一份配置就设 `TUTTI_BROWSER_PROFILE_DIR`（注意那样每次全新 profile，cookie 是否留存取决于浏览器）。 |
+| 浏览器配置 | 默认给窗口单开一份隔离 profile：`<运行数据目录>/browser-profile`，并带 `--no-first-run --no-default-browser-check`。**不复用用户自己的浏览器配置**，理由有三条：机房里那是别人的电脑，程序不该读写人家的账号/扩展/历史；共用同一个 user-data-dir 时 Chromium 会把 `--app` 并进已经开着的浏览器实例（无地址栏的设计失效或变成「点了没反应」）；隔离目录出问题删掉即可复位，而复用配置想复位只能重置整个浏览器。代价是这份 profile 会占 100 MB 上下磁盘。 |
 | 绑 `0.0.0.0` 时 | 窗口里访问的是 `127.0.0.1` 而不是 `localhost`——Windows 上 `localhost` 会先解析成 `::1`，而服务只监听 IPv4，用 `localhost` 会白屏。 |
 
 | 环境变量 | 作用 |
@@ -68,11 +68,27 @@ tutti help
 | `TUTTI_OPEN` | `0` / `1` 覆盖自动开窗口判定（服务部署在服务器上想彻底关掉就设 `0`） |
 | `TUTTI_WINDOW_SIZE` | 形如 `1240x860`，默认 `1240x860` |
 | `TUTTI_BROWSER_PATH` | 直接指定宿主浏览器本体（便携版/绿色版走这条；指向 `.bat`/`.cmd` 包装脚本会明确报错，Node 18.20+ 不允许直接 spawn 批处理） |
-| `TUTTI_BROWSER_PROFILE_DIR` | 传给浏览器的 `--user-data-dir`，留空即复用默认配置 |
+| `TUTTI_BROWSER_PROFILE_DIR` | 改 `--user-data-dir` 落点；写 `browser` / `default` / `shared` / `reuse` / `none` / `off` 才退回复用浏览器自身配置 |
 
 开发态（`node web/server.ts`）默认**不**自动开——否则每跑一次测试就弹一个窗口；要开就 `TUTTI_OPEN=1 node web/server.ts` 或 `node web/server.ts` 后自己访问。
 
-首次使用必须先 `tutti accounts init`——它随机生成 `admin` / `demo` 两个账号的口令并**只打印一次**。源码里没有可用口令，历史泄露口令（`admin2026` / `demo2026`）仍然被登录层拒绝。
+### 免登录（开放模式）
+
+单文件版打开即用：没有会话时服务端**自动补发一个本机会话**（用户名 `本机`，权限等同管理员，全部题库可用），前端据此隐藏「退出登录」。判定与实现分别在一处：`web/lib/open-login.ts`（判定）、`web/server.ts` 的 `issueOpenSession`（补发）。
+
+关键是它**不是绕过鉴权**，而是走与登录完全相同的会话通道——随机 `sid` token、12 小时 TTL、`TUTTI_SESSION_STORE` 落盘、按 token 存进行中的练习、按 `username` 记作业归属全都照旧。所以「退出后又回到页面」不会发生（按钮直接收掉），而组卷→判题这种依赖会话连续性的链路在回归里被真跑过一遍（`scripts/open-login.test.ts`）。
+
+| 项 | 行为 |
+| --- | --- |
+| 默认取值 | 只看运行形态：**单文件二进制 → 免登录；源码 / 服务器部署 → 仍要账号口令**。同一段代码两种形态都能跑，且默认方向对危险的那一侧（公网）保守。 |
+| 显式覆盖 | `TUTTI_OPEN_LOGIN=1` 强制免登录，`=0` 强制要登录（压过运行形态）。把 exe 当小型服务器用、需要口令时就设 `0`。 |
+| 写错值 | 一律收口到「保持登录」并打印一行说明——误关只是多跑一次 `accounts init`，误开等于把付费题库和管理权交给整个网段，代价不对等。 |
+| 监听地址 | 单文件版默认 **`127.0.0.1`**（源码部署仍默认 `0.0.0.0`）。`--host=0.0.0.0` 或 `HOST=0.0.0.0` 可放开到局域网，此时若仍是免登录，日志会给一条 `[安全告警]`。 |
+| 账号表 | 免登录时 `data/accounts.json` 可以整份不存在；`tutti accounts *` 仍可用来建账号，但只要开关是开的，谁连上端口都是管理员，账号表形同虚设。 |
+| 历史口令阻断 | 免登录时**不再检查** `admin2026` / `demo2026` 那条：口令本来就没在用，报了只会误导。恢复 `TUTTI_OPEN_LOGIN=0` 后该检查照旧生效。 |
+| 小程序 | 完全不受影响。小程序走微信云函数 + openid，与网页版的 `/api` 无交集（代码里没有任何一处 `wx.request` 打这个服务）。 |
+
+首次使用不再必须 `tutti accounts init`。要恢复口令校验的完整步骤：设 `TUTTI_OPEN_LOGIN=0` → 重启 → `tutti accounts init`（随机口令**只打印一次**）。历史泄露口令（`admin2026` / `demo2026`）在要登录的形态下仍然被拒绝。
 
 ## 四、构建原理与几个绕不过去的事实
 
@@ -88,7 +104,8 @@ tutti help
 | 内容 | 位置 |
 | --- | --- |
 | 账号表 `accounts.json`、会话 `sessions/`、上传规则 `upload-rules.json`、学员作业 `uploads/`、启动计数 `runtime-state.json` | 默认 **exe 旁边的 `data/`**；该目录不可写（例如装进 `C:\Program Files`）时退回系统用户数据目录：Windows `%LOCALAPPDATA%\tutti`、macOS `~/Library/Application Support/tutti`、Linux `$XDG_DATA_HOME 或 ~/.local/share/tutti` |
-| 环境变量 | 与源码部署完全一致：`PORT` / `HOST` / `TUTTI_DATA_DIR` / `TUTTI_SESSION_STORE` / `TUTTI_COOKIE_SECURE` / `TUTTI_TRUST_PROXY` / `TUTTI_REQUEST_TIMEOUT_SEC` …，清单见 README |
+| 应用窗口用的浏览器配置 | `<上面那个数据目录>/browser-profile`（首个窗口时由浏览器自己创建，约 100 MB 起）。删掉它等于给窗口重置环境，不影响用户自己浏览器里的配置 |
+| 环境变量 | 与源码部署基本一致：`PORT` / `HOST` / `TUTTI_DATA_DIR` / `TUTTI_SESSION_STORE` / `TUTTI_COOKIE_SECURE` / `TUTTI_TRUST_PROXY` / `TUTTI_REQUEST_TIMEOUT_SEC` / `TUTTI_OPEN_LOGIN` …，清单见 README |
 
 **口令哈希不会被打进 exe**——`data/accounts.json` 是运行期私密数据，只落在上面的可写目录里。
 
@@ -126,7 +143,7 @@ Get-FileHash .\tutti-1.0.0-win32-x64.exe -Algorithm SHA256
 3. **不能远程更新。** Release 只是文件分发，没有自动升级通道，升级靠换 exe，`tutti version` 用来确认对方到底跑的是哪一版。
 4. **组卷答案仍只在内存。** 与源码部署一样的单实例设计：一个 exe 就是一台机器一个实例，别把它横向扩成多份再放负载均衡（否则答题会中途报「当前没有进行中的练习」）。
 5. **试卷导出不在 exe 里。** 需要导卷请从源码仓库跑 `scripts/generate-exam.ts` 并安装 pandoc。
-6. **换 runtime 的路线未采纳。** Bun `--compile` 能一条命令交叉出多平台产物，但会把 HTTP 超时语义、`crypto.pbkdf2` 时序、Cookie 行为搬到另一套 runtime 上，本仓 147 条安全与功能回归需要在 Bun 上重跑一遍才可信；Docker 反而要求对方装 Docker Desktop。因此选 SEA。
+6. **换 runtime 的路线未采纳。** Bun `--compile` 能一条命令交叉出多平台产物，但会把 HTTP 超时语义、`crypto.pbkdf2` 时序、Cookie 行为搬到另一套 runtime 上，本仓 164 条安全与功能回归需要在 Bun 上重跑一遍才可信；Docker 反而要求对方装 Docker Desktop。因此选 SEA。
 
 ## 八、排障速查
 
@@ -141,3 +158,8 @@ Get-FileHash .\tutti-1.0.0-win32-x64.exe -Algorithm SHA256
 | 服务起来了但没弹窗口 | 看那一行提示的措辞：`本机没有可用的浏览器宿主…` = 机器上确实没有 Chromium 系也没有 `xdg-open`，装一个或用 `TUTTI_BROWSER_PATH` 指到浏览器本体；`启动浏览器失败：…` = 路径存在但拉不起来（多为指向了 `.bat` 包装脚本或被安全策略拦） |
 | 在服务器/CI 上跑却弹了浏览器 | 说明判定被改坏了：自动开窗口要求「单文件二进制 **且** stdout 是终端」，管道场景必须为 false；临时兜底可设 `TUTTI_OPEN=0` |
 | 窗口打开是白屏 | 绑的是别的网卡地址而窗口用了 `localhost`（IPv6 先解析）。代码里已统一走 `127.0.0.1`；若手动改过 `loopbackUrl`，检查 `HOST` 与实际监听地址是否一致 |
+| 双击没反应 / 只开了个普通标签页 | 多半是宿主与用户已开着的浏览器实例共用了配置。现在默认走隔离 profile，若你手动设了 `TUTTI_BROWSER_PROFILE_DIR=browser` 就会退回旧行为 |
+| 浏览器窗口里冒出「欢迎使用 / 设为默认浏览器」引导 | 已带 `--no-first-run --no-default-browser-check`；若被 `TUTTI_BROWSER_PATH` 指向的是非 Chromium 内核的壳（如某些精简版），换回 Edge/Chrome 本体 |
+| 单文件版怎么还要口令 | 说明免登录被关掉了：环境里存在 `TUTTI_OPEN_LOGIN=0`（或非法值被收口成关闭）。看启动日志 `登录校验:` 那一行即可确认当前形态 |
+| 局域网里别人也能连到我的 exe | 说明显式放开过 `--host=0.0.0.0` / `HOST=…`。默认值是 `127.0.0.1`；要么改回默认，要么同时设 `TUTTI_OPEN_LOGIN=0` 配账号口令 |
+| `data/browser-profile` 越来越大 | 那是窗口自己的浏览器配置缓存，删掉即可复位（不影响用户自己的浏览器，也不影响题库与作业） |

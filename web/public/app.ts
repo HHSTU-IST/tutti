@@ -575,12 +575,18 @@ async function loadMe() {
 }
 
 async function enterApp() {
+  // 免登录版（单文件 exe）没有「本机」之外的身份：标签直说用途，退出按钮收掉——
+  // 服务端会在下一个请求自动补回会话，留着按钮只会让人以为退出没生效。
+  const open = Boolean(state.user.openMode);
+
   el("user-tag").hidden = false;
-  el("user-tag").textContent = state.user.isAdmin
-    ? `${state.user.username} · 管理员`
-    : `${state.user.username} · 已开通 ${state.user.unlocked.length} 个题库`;
-  el("user-tag").classList.toggle("tag-admin", Boolean(state.user.isAdmin));
-  el("logout-btn").hidden = false;
+  el("user-tag").textContent = open
+    ? "本机使用 · 全部题库"
+    : state.user.isAdmin
+      ? `${state.user.username} · 管理员`
+      : `${state.user.username} · 已开通 ${state.user.unlocked.length} 个题库`;
+  el("user-tag").classList.toggle("tag-admin", Boolean(state.user.isAdmin) && !open);
+  el("logout-btn").hidden = open;
 
   await loadUploadRules();
   await restoreFromUrl();

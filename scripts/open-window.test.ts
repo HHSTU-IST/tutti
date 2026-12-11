@@ -6,9 +6,11 @@
 //   2. 任何失败都不许影响服务启动——用户机器上可能只有 Firefox，也可能一个 Chromium 系都没有。
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
 
 const {
   DEFAULT_WINDOW_SIZE,
+  PROFILE_SUBDIR,
   appHostCandidates,
   buildAppArgs,
   fallbackLauncher,
@@ -16,6 +18,7 @@ const {
   loopbackUrl,
   openLocalUi,
   resolveOpenChoice,
+  resolveProfileDir,
 } = require("../web/lib/open-window.ts");
 
 const URL = "http://127.0.0.1:3000";
@@ -132,23 +135,66 @@ test("宿主查找只认已知安装位置，查不到就返回 null", () => {
   );
 });
 
-test("app 模式的参数写法：无地址栏窗口 + 默认复用浏览器配置", () => {
-  const args = buildAppArgs(URL, {});
+test("app 模式的参数写法：无地址栏窗口 + 默认隔离浏览器配置", () => {
+  const args = buildAppArgs(URL, {}, "/tmp/tutti-data");
   assert.equal(args[0], `--app=${URL}`, "--app 必须是第一个参数");
   assert.equal(args[1], "--window-size=1240,860", "Chrome 系只吃逗号分隔的尺寸，x 要换掉");
-  assert.ok(
-    !args.some((arg) => arg.startsWith("--user-data-dir")),
-    "默认不隔离配置，否则重开窗口就掉登录",
+
+  // 隔离出来的 profile 是全新的，不压掉首启引导就会盖出一个「欢迎使用 / 设为默认浏览器」窗口，
+  // 现场看起来像「双击没反应」。
+  assert.ok(args.includes("--no-first-run"), "要压掉浏览器首次运行引导");
+  assert.ok(args.includes("--no-default-browser-check"), "要压掉默认浏览器询问");
+
+  // 比较前把分隔符归一化：path.join 按当前平台拼，这条测试三个平台都要跑。
+  const profileArg = args.find((arg) => arg.startsWith("--user-data-dir=")) || "";
+  assert.equal(
+    profileArg.replace(/[\\/]/g, "/"),
+    `--user-data-dir=/tmp/tutti-data/${PROFILE_SUBDIR}`,
+    "默认给窗口单开一份配置，不碰用户浏览器里的账号与历史",
   );
 
-  assert.deepEqual(
-    buildAppArgs(URL, {
-      TUTTI_WINDOW_SIZE: "1000x700",
-      TUTTI_BROWSER_PROFILE_DIR: "D:\\tmp\\profile",
-    }),
-    ["--app=http://127.0.0.1:3000", "--window-size=1000,700", "--user-data-dir=D:\\tmp\\profile"],
+  // 显式指定目录时原样透传，不再拼到数据目录下面。
+  assert.ok(
+    buildAppArgs(
+      URL,
+      { TUTTI_BROWSER_PROFILE_DIR: "D:\\tmp\\profile" },
+      "/tmp/tutti-data",
+    ).includes("--user-data-dir=D:\\tmp\\profile"),
+  );
+
+  // 尺寸参数与隔离互不影响。
+  assert.ok(
+    buildAppArgs(URL, { TUTTI_WINDOW_SIZE: "1000x700" }, "/tmp/tutti-data").includes(
+      "--window-size=1000,700",
+    ),
   );
   assert.equal(DEFAULT_WINDOW_SIZE, "1240x860");
+});
+
+test("TUTTI_BROWSER_PROFILE_DIR 写 browser 才复用浏览器自身配置", () => {
+  // 复用是明确选项而不是默认：机房里那是别人的电脑，且共用 user-data-dir 时 Chromium 会把
+  // app 窗口并进已经开着的浏览器实例，无地址栏的设计就失效了。
+  ["browser", "default", "shared", "reuse", "none", "off", "BROWSER"].forEach((value) => {
+    assert.deepEqual(resolveProfileDir({ TUTTI_BROWSER_PROFILE_DIR: value }, "/tmp/d"), "");
+  });
+
+  assert.equal(resolveProfileDir({}, "/tmp/d"), path.join("/tmp/d", PROFILE_SUBDIR));
+  assert.equal(
+    resolveProfileDir({ TUTTI_BROWSER_PROFILE_DIR: "   " }, "/tmp/d"),
+    path.join("/tmp/d", PROFILE_SUBDIR),
+  );
+  assert.equal(
+    resolveProfileDir({ TUTTI_BROWSER_PROFILE_DIR: "E:\\edge-profile" }, "/tmp/d"),
+    "E:\\edge-profile",
+  );
+
+  // 取不到数据目录（异常环境）时退回「不传 --user-data-dir」，至少窗口能开出来，
+  // 而不是拼出一个以分隔符开头的怪路径让浏览器去根目录建配置。
+  assert.equal(resolveProfileDir({}, ""), "");
+  assert.ok(
+    !buildAppArgs(URL, {}, "").some((arg) => arg.startsWith("--user-data-dir")),
+    "空数据目录时不该产出半截路径",
+  );
 });
 
 test("退回系统默认浏览器的三条路径都成立", () => {
@@ -178,17 +224,23 @@ test("开窗口这条路径不阻塞、不上抛，失败只留一行提示", ()
   const ok = openLocalUi(URL, {
     platform: "win32",
     env: {},
+    dataDir: "/tmp/tutti-data",
     existsSync: (p) => p === edgePath,
     spawn: spawnStub,
   });
   assert.deepEqual(
-    { ok: ok.ok, mode: ok.mode, detail: ok.detail },
-    { ok: true, mode: "app", detail: "msedge.exe" },
-    "成功时要报出用的是哪个宿主，现场才好自查",
+    { ok: ok.ok, mode: ok.mode, detail: ok.detail, isolated: ok.isolated },
+    { ok: true, mode: "app", detail: "msedge.exe", isolated: true },
+    "成功时要报出用的是哪个宿主、有没有隔离配置，现场才好自查",
   );
   assert.equal(records.calls.length, 1);
   assert.equal(records.calls[0].bin, edgePath);
   assert.equal(records.calls[0].args[0], `--app=${URL}`);
+  assert.equal(
+    records.calls[0].args.filter((arg) => arg.startsWith("--user-data-dir=")).length,
+    1,
+    "app 宿主必须带上隔离配置参数",
+  );
   assert.equal(records.calls[0].options.detached, true, "必须脱管，浏览器退出不能带走服务");
   assert.equal(records.calls[0].options.stdio, "ignore");
   assert.ok(records.calls[0].options.windowsHide, "不要额外弹一个控制台窗口");

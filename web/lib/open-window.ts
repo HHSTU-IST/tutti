@@ -10,12 +10,20 @@
 // 一条铁律：这一层的任何失败都**不许影响服务启动**。用户机器上可能只有 Firefox、
 // 也可能干脆没装 Chrome；起不来窗口至少还能自己复制网址访问。
 const fs = require("fs");
+const path = require("path");
 const childProcess = require("child_process");
 
+const { DATA_DIR } = require("./data-dir.ts");
 const { RUNNING_AS_EXECUTABLE } = require("./packaged.ts");
 
 // 独立窗口默认尺寸。太小会挤压题面里的代码块，太大在 1080p 笔记本上会被任务栏切掉。
 const DEFAULT_WINDOW_SIZE = "1240x860";
+
+// 浏览器配置的默认落点，挂在运行数据目录下（和账号表、会话、作业同一处，好找也好清）。
+const PROFILE_SUBDIR = "browser-profile";
+
+// 显式写这几个值才回去用浏览器自己的配置。默认是隔离，理由见 resolveProfileDir。
+const REUSE_BROWSER_VALUES = new Set(["browser", "default", "shared", "reuse", "none", "off"]);
 
 const TRUTHY = new Set(["1", "true", "yes", "on"]);
 const FALSY = new Set(["0", "false", "no", "off", ""]);
@@ -98,14 +106,41 @@ function findAppHost(deps: any = {}) {
   return found.length ? found[0] : null;
 }
 
-// `--user-data-dir` 默认不传：用浏览器现有配置，学员的登录状态在窗口重开后还在。
-// 需要给 exe 单开一份隔离配置时再设 TUTTI_BROWSER_PROFILE_DIR。
-function buildAppArgs(url: string, env: any = process.env) {
-  const size = String(env.TUTTI_WINDOW_SIZE || DEFAULT_WINDOW_SIZE).replace(/x/i, ",");
-  const args = [`--app=${url}`, `--window-size=${size}`];
+// 默认给这个窗口单开一份浏览器配置，**不碰用户自己浏览器里的数据**。
+//
+// 之前默认复用现有配置，理由是「关掉窗口重开还在登录态」；但免登录版把这条理由抽掉了
+// （会话是服务端自动发的，跟浏览器配置无关），而复用的代价是实的：
+//   1. `--app` 窗口与用户日常那个浏览器实例共用 user-data-dir，Chromium 会把它当成
+//      同一个浏览器的又一个标签页进程——已经开着浏览器时新窗口经常起不来，或退化成
+//      在现有窗口里开标签，无地址栏的设计直接失效；
+//   2. 学员机房里这是别人的电脑，程序不该读写人家的账号、扩展与历史；
+//   3. 隔离目录出问题时删掉即可复位，复用配置时想复位只能重置整个浏览器。
+// 需要退回旧行为（例如要求保留浏览器里的登录态）时显式写 TUTTI_BROWSER_PROFILE_DIR=browser。
+function resolveProfileDir(env: any = process.env, dataDir: string = DATA_DIR) {
+  const raw = String((env ? env.TUTTI_BROWSER_PROFILE_DIR : "") || "").trim();
 
-  if (env.TUTTI_BROWSER_PROFILE_DIR) {
-    args.push(`--user-data-dir=${env.TUTTI_BROWSER_PROFILE_DIR}`);
+  if (raw) {
+    return REUSE_BROWSER_VALUES.has(raw.toLowerCase()) ? "" : raw;
+  }
+  // 数据目录取不到（异常环境）时不隔离，退回浏览器自身配置，至少窗口能开出来。
+  return dataDir ? path.join(dataDir, PROFILE_SUBDIR) : "";
+}
+
+// `--no-first-run` / `--no-default-browser-check` 是给隔离配置兜底的：新 profile 第一次启动时
+// Edge/Chrome 会插一个「欢迎使用 / 设为默认浏览器」的引导窗口，把 app 窗口盖在后面，
+// 现场看起来就像「双击没反应」。这两个参数在已有配置上是空操作。
+function buildAppArgs(url: string, env: any = process.env, dataDir: string = DATA_DIR) {
+  const size = String((env ? env.TUTTI_WINDOW_SIZE : "") || DEFAULT_WINDOW_SIZE).replace(/x/i, ",");
+  const args = [
+    `--app=${url}`,
+    `--window-size=${size}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+  ];
+
+  const profileDir = resolveProfileDir(env, dataDir);
+  if (profileDir) {
+    args.push(`--user-data-dir=${profileDir}`);
   }
   return args;
 }
@@ -167,6 +202,7 @@ function openLocalUi(url: string, deps: any = {}) {
   const env = deps.env || process.env;
   const existsSync = deps.existsSync || fs.existsSync;
   const spawn = deps.spawn || childProcess.spawn;
+  const dataDir = deps.dataDir === undefined ? DATA_DIR : deps.dataDir;
 
   // 逃生通道：绿色版/便携版浏览器、或像开发机这种根本没注册安装位置的情况，
   // 直接指到可执行文件即可，不必让用户为了一个窗口去装软件。
@@ -182,7 +218,7 @@ function openLocalUi(url: string, deps: any = {}) {
   }
 
   const plan = appHost
-    ? { bin: appHost, args: buildAppArgs(url, env), mode: "app" }
+    ? { bin: appHost, args: buildAppArgs(url, env, dataDir), mode: "app" }
     : (() => {
         const fallback = fallbackLauncher(platform, url, existsSync);
         return fallback ? { ...fallback, mode: "browser" } : null;
@@ -209,7 +245,13 @@ function openLocalUi(url: string, deps: any = {}) {
       child.on("error", () => {});
       if (typeof child.unref === "function") child.unref();
     }
-    return { ok: true, mode: plan.mode, detail: baseName(plan.bin) };
+    return {
+      ok: true,
+      mode: plan.mode,
+      detail: baseName(plan.bin),
+      // 只有 app 宿主这条路能隔离；退回系统默认浏览器（可能是 Firefox）时不认这些参数。
+      isolated: plan.mode === "app" && Boolean(resolveProfileDir(env, dataDir)),
+    };
   } catch (error: any) {
     // Node 18.20+ 出于安全修复拒绝直接 spawn .bat/.cmd（EINVAL），所以把 TUTTI_BROWSER_PATH
     // 指到包装脚本只会得到这条错误——提前说清根因，免得现场怀疑是安全软件拦的。
@@ -226,6 +268,7 @@ function openLocalUi(url: string, deps: any = {}) {
 
 module.exports = {
   DEFAULT_WINDOW_SIZE,
+  PROFILE_SUBDIR,
   appHostCandidates,
   buildAppArgs,
   fallbackLauncher,
@@ -233,4 +276,5 @@ module.exports = {
   loopbackUrl,
   openLocalUi,
   resolveOpenChoice,
+  resolveProfileDir,
 };

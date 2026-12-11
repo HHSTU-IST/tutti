@@ -14,13 +14,17 @@ const { deploymentWarnings } = require("./lib/deployment-warnings.ts");
 const { markBoot, readState } = require("./lib/runtime-state.ts");
 const { loopbackUrl, openLocalUi, resolveOpenChoice } = require("./lib/open-window.ts");
 const packaged = require("./lib/packaged.ts");
+const openLogin = require("./lib/open-login.ts");
 
 // 快照里的静态文件资产前缀：URL `/style.css` → 资产 key `public/style.css`（构建期由
 // scripts/build-sea.ts 从 web/public 写入，见其 ASSET_KEYS 说明）。
 const PUBLIC_ASSET_PREFIX = "public/";
 
 const PORT = Number(process.env.PORT || 3000);
-const HOST = process.env.HOST || "0.0.0.0";
+// 单文件版默认只监听 127.0.0.1：它是免登录的（见 web/lib/open-login.ts），绑 0.0.0.0
+// 等于把整个局域网都变成「免登录的管理员」——谁连上端口谁能读全部题库、改上传规则。
+// 源码部署仍然默认 0.0.0.0，那套有账号口令兜着，且必须能被平台的外部流量打到。
+const HOST = process.env.HOST || (packaged.RUNNING_AS_EXECUTABLE ? "127.0.0.1" : "0.0.0.0");
 const PUBLIC_DIR = path.join(__dirname, "public");
 const MAX_BODY_BYTES = 1024 * 1024;
 // 上传 body 上限不再写死：按当前规则的 maxSizeMb 现算（见 upload-rules.uploadBodyLimitBytes），
@@ -201,8 +205,23 @@ function currentSession(req) {
   return auth.getSession(cookies[auth.SESSION_COOKIE]);
 }
 
+// 免登录模式：请求没有会话时就地补一个本机会话，走的是和登录完全相同的那条路
+// （随机 token、12 小时 TTL、文件/内存存储、过期清理），所以下游按 token 存答题进度、
+// 按 username 记作业归属这些逻辑一行都不用改。账号表里没有「本机」这个用户，
+// applyLiveEntitlements 取不到账号时会原样返回快照，不会被当成已删号而打掉。
+function issueOpenSession(res) {
+  try {
+    const token = auth.createSession({ username: openLogin.OPEN_USERNAME, role: "admin" });
+    res.setHeader("Set-Cookie", auth.sessionCookie(token, Math.floor(auth.SESSION_TTL_MS / 1000)));
+    return auth.getSession(token);
+  } catch {
+    // 会话目录不可写一类的磁盘异常不该把接口打成裸栈；退回 401，日志里另有告警。
+    return null;
+  }
+}
+
 function requireSession(req, res) {
-  const session = currentSession(req);
+  const session = currentSession(req) || (openLogin.OPEN_LOGIN ? issueOpenSession(res) : null);
   if (!session) {
     sendJson(res, 401, { error: "未登录或登录已过期" });
     return null;
@@ -276,7 +295,9 @@ function handleLogout(req, res) {
     "Content-Type": "application/json; charset=utf-8",
     "Set-Cookie": auth.expiredCookie(),
   });
-  return res.end(JSON.stringify({ ok: true }));
+  // 免登录模式下这句要如实带上：会话确实被清掉了，但下一个请求会自动补一个新的，
+  // 所以前端不显示退出按钮，别让人误以为「退出了却还登着」是 bug。
+  return res.end(JSON.stringify({ ok: true, openMode: openLogin.OPEN_LOGIN }));
 }
 
 // 存活信号免登录（平台健康检查、body-timeout 自检都靠它）；部署画像字段要登录才给。
@@ -484,6 +505,9 @@ async function handleApi(req, res, pathname, body) {
       role: session.role,
       isAdmin: session.isAdmin,
       unlocked: session.unlocked,
+      // 前端靠这个字段收起「退出登录」按钮：免登录时退出没有意义（下一个请求就自动补回会话），
+      // 留着只会让人以为自己的账号被别人登录了。
+      openMode: openLogin.OPEN_LOGIN,
     });
   }
 
@@ -646,9 +670,23 @@ function readPackagedInfo() {
   }
 }
 
+// 把「监听地址是不是只对本机可见」单独抽出来：免登录模式的安全边界完全取决于这一条，
+// 0.0.0.0 / :: / * 都必须报警，光看 HOST 有没有写是不够的。
+function isLoopbackHost(host) {
+  const value = String(host || "")
+    .trim()
+    .toLowerCase();
+  return (
+    value === "localhost" ||
+    value === "::1" ||
+    value === "0:0:0:0:0:0:0:1" ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value)
+  );
+}
+
 // 启动即把「数据放哪、会话怎么存、有没有默认密码」打到日志里，
 // 这三项是网页版部署最容易漏且出事后最难查的地方。
-function logDeploymentDiagnostics() {
+function logDeploymentDiagnostics(options: any = {}) {
   const store = auth.sessionStoreInfo();
   const node = checkNodeVersion();
 
@@ -686,6 +724,27 @@ function logDeploymentDiagnostics() {
   );
 
   const limits = rateLimit.DEFAULTS;
+  const bindHost = options.host ?? HOST;
+
+  // 免登录与否直接决定「谁能用到这套题库」，所以放在限流之前先说清楚，并给出恢复办法：
+  // 现场遇到「怎么还要口令」时，第一个要看的就是这个开关（TUTTI_OPEN_LOGIN=0 会被固化在
+  // 进程环境里，改完必须重启才生效）。
+  if (openLogin.OPEN_LOGIN) {
+    console.log(
+      "登录校验: 已关闭（本机浏览器打开即用，账号表可以整份不存在；恢复口令校验设 TUTTI_OPEN_LOGIN=0 并重启）",
+    );
+    if (!isLoopbackHost(bindHost)) {
+      console.warn(
+        `  [安全告警] 当前监听 ${bindHost}：免登录 + 非本机地址，同一网络里任何能连上端口的人都是管理员（可读全部题库、改上传规则、删作业记录）。`,
+      );
+      console.warn(
+        "  只想自己用就设 HOST=127.0.0.1；要给局域网同学用请保持现状，但把题库当作公开内容看待。",
+      );
+    }
+  } else {
+    console.log(`登录校验: 已启用（需要 ${ACCOUNTS_CLI} 生成的账号口令）`);
+  }
+
   if (TRUST_PROXY) {
     console.warn(
       "登录限流: 采信 x-forwarded-for（TUTTI_TRUST_PROXY 已开）——仅当确信站在会覆盖该头的可信反代后面才可这样，否则客户端能伪造它绕过限流。",
@@ -699,6 +758,10 @@ function logDeploymentDiagnostics() {
   deploymentWarnings(store).forEach((item) =>
     console.warn(`  [部署提示:${item.code}] ${item.message}`),
   );
+
+  // 免登录时账号表可以一份都没有，这条检查既无从下手也不挡任何人进门；
+  // 照常打印反而会让人误以为「必须先建账号才能用」，那是 v1.0 之前的路径。
+  if (openLogin.OPEN_LOGIN) return;
 
   const defaultPasswordUsers = auth.findUsersWithDefaultPassword();
   if (defaultPasswordUsers.length) {
@@ -795,7 +858,13 @@ function boot(options: any = {}) {
       const opened = openLocalUi(loopbackUrl(options.host ?? HOST, listener.address().port));
       console.log(
         opened.ok
-          ? `已打开应用窗口: ${opened.detail}（${opened.mode === "app" ? "独立窗口，无地址栏" : "系统默认浏览器"}）`
+          ? `已打开应用窗口: ${opened.detail}（${
+              opened.mode === "app"
+                ? opened.isolated
+                  ? "独立窗口，无地址栏，浏览器配置隔离"
+                  : "独立窗口，无地址栏"
+                : "系统默认浏览器"
+            }）`
           : `没打开窗口：${opened.detail}。请用浏览器访问 http://localhost:${listener.address().port}`,
       );
     }
@@ -804,7 +873,7 @@ function boot(options: any = {}) {
       `课程: ${banks.catalog.map((course) => `${course.id}(${course.questionTotal})`).join("  ")}`,
     );
     console.log("");
-    logDeploymentDiagnostics();
+    logDeploymentDiagnostics(options);
     return listener;
   });
 }

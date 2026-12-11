@@ -11,6 +11,7 @@ const { boot, reportBootFailure, readPackagedInfo } = require("./server.ts");
 const { DATA_DIR } = require("./lib/data-dir.ts");
 const { ACCOUNTS_CLI } = require("./lib/cli-hint.ts");
 const auth = require("./lib/auth.ts");
+const openLogin = require("./lib/open-login.ts");
 const manageAccounts = require("../scripts/manage-accounts.ts");
 
 const CLI = "tutti";
@@ -19,16 +20,18 @@ function usage() {
   console.log(`刷题助手（${CLI}）单文件版
 
 用法:
-  ${CLI} serve [--port=3000] [--host=0.0.0.0] [--open|--no-open]
+  ${CLI} serve [--port=3000] [--host=127.0.0.1] [--open|--no-open]
       启动网页版服务。不带参数直接运行 ${CLI} 时等价于 serve。
       在终端里双击/运行本程序会自动开一个应用窗口（优先用已装的 Edge/Chrome 起
       无地址栏的独立窗口，没有则退回系统默认浏览器）；不想要窗口就加 --no-open。
+      默认只监听 127.0.0.1（本机）。要让同一网络里别人也能访问，显式写 --host=0.0.0.0。
 
   ${CLI} gui
       等价于 ${CLI} serve --open，强制开窗口（CI/管道里也开）。
 
   ${CLI} accounts <init|list|add|courses|passwd|remove> [参数]
       管理账号表（与 ${ACCOUNTS_CLI} 同一份数据、同一套规则）。
+      免登录模式下可以完全不碰这条命令。
 
   ${CLI} version
       打印打包版本、构建时间与运行数据目录。
@@ -37,17 +40,20 @@ function usage() {
       显示本帮助。
 
 运行数据目录: ${DATA_DIR}
-  账号表、登录会话、上传规则与学员作业都在这里；换目录用环境变量 TUTTI_DATA_DIR。
-  首次使用请先执行：${CLI} accounts init（口令随机生成，只打印一次）。
+  会话、上传规则、学员作业与浏览器窗口配置都在这里；换目录用环境变量 TUTTI_DATA_DIR。
+  登录校验: ${openLogin.OPEN_LOGIN ? "已关闭（打开浏览器即用）" : "已启用（需要 accounts init 生成的口令）"}
 
 环境变量与源码部署一致，常用几项：
   PORT / HOST / TUTTI_DATA_DIR / TUTTI_SESSION_STORE / TUTTI_COOKIE_SECURE /
   TUTTI_TRUST_PROXY / TUTTI_REQUEST_TIMEOUT_SEC
+登录开关：
+  TUTTI_OPEN_LOGIN=0 恢复账号口令校验（单文件版默认免登录，源码部署默认要登录）；
+  TUTTI_OPEN_LOGIN=1 反过来强制免登录。
 窗口相关另有四项：
   TUTTI_OPEN=0|1 覆盖自动开窗口的判定；TUTTI_WINDOW_SIZE=1240x860 改窗口尺寸；
   TUTTI_BROWSER_PATH=<可执行文件> 指定宿主浏览器（便携版/绿色版走这条）；
-  TUTTI_BROWSER_PROFILE_DIR=<目录> 让浏览器用独立配置（默认复用现有浏览器配置，
-  这样关掉窗口再打开，学员的登录状态还在）。
+  TUTTI_BROWSER_PROFILE_DIR=<目录> 改浏览器配置落点；写 browser 则复用浏览器自身配置
+  （默认是数据目录下的独立配置，不去读写用户浏览器里的账号、扩展与历史）。
 完整清单见仓库 README 的「部署与运行」。`);
 }
 
@@ -97,18 +103,21 @@ function runServe(args) {
   const options = parseServeOptions(args);
   if (!options) return Promise.resolve();
 
-  // 打包后没有仓库可读，账号表是运行期生成的：一个账号都没有时服务照样能起，
-  // 但谁都登录不了——现场最容易误判成「程序坏了」，所以在这里直接给出下一步命令。
-  let noAccounts = false;
-  try {
-    noAccounts = !auth.readAccounts().users.length;
-  } catch {
-    noAccounts = true;
-  }
-  if (noAccounts) {
-    console.warn(`未发现任何账号，先执行：${CLI} accounts init`);
-    console.warn(`账号表位置: ${path.join(DATA_DIR, "accounts.json")}`);
-    console.warn("");
+  // 打包后没有仓库可读，账号表是运行期生成的。仅在校验口令时这才是拦路问题：
+  // 一个账号都没有 = 谁都登录不了，现场最容易误判成「程序坏了」，所以直接给出下一步命令。
+  // 免登录模式下没有这件事，提示反而会把人支去建一个用不上的账号。
+  if (!openLogin.OPEN_LOGIN) {
+    let noAccounts = false;
+    try {
+      noAccounts = !auth.readAccounts().users.length;
+    } catch {
+      noAccounts = true;
+    }
+    if (noAccounts) {
+      console.warn(`未发现任何账号，先执行：${CLI} accounts init`);
+      console.warn(`账号表位置: ${path.join(DATA_DIR, "accounts.json")}`);
+      console.warn("");
+    }
   }
 
   return boot(options).catch((error) => reportBootFailure(error, options));
