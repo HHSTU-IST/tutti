@@ -70,7 +70,19 @@ tutti help
 
 ## 六、发布与校验
 
-推 `v*` tag → `.github/workflows/release.yml` 在 windows-x64 / linux-x64 / darwin-arm64 三个 runner 上各构建一次，每个平台都会：跑 typecheck + 全量测试 → 出 exe → **真的把 exe 跑起来**做 HTTP 冒烟（首页、`app.js`、`style.css`、未登录健康检查不得含 `dataDirBoots`、启动日志里的四门课程题量）→ 生成 `SHA256SUMS-<平台>.txt` → 汇总成 GitHub Release 附件。
+推 `v*` tag → `.github/workflows/release.yml` 在三个 runner 上各构建一次，每个平台都会：跑 typecheck + 全量测试 → 出产物 → **真的把产物跑起来**做 HTTP 冒烟（首页、`app.js`、`style.css`、未登录健康检查不得含 `dataDirBoots`、启动日志里的四门课程题量）→ 生成 `SHA256SUMS-<平台>.txt` → 汇总成 GitHub Release 附件。没有 tag 时也可手动 dispatch 跑一次，只出 Actions artifact 不发 Release。
+
+矩阵：`windows-latest`（win32-x64）、`ubuntu-latest`（linux-x64）、`macos-15`（darwin-arm64）。
+
+**下面这几处镜像与依赖选择都是 CI 实测撞出来的，不是随手写的：**
+
+| 现象 | 结论 |
+| --- | --- |
+| `macos-14` 的 job 一秒即挂，annotation 原文 `The configuration 'macos-14-arm64-us-default' is not supported` | arm64 镜像已下线。改用固定的 `macos-15`，不用 `macos-latest`——否则哪天 latest 漂了，同一个 tag 重跑会产出不同的系统环境。 |
+| `ubuntu-22.04` 在 `npm test` 就红：`The extension tex_math_dollars is not supported for gfm` | 该发行版 apt 装的是 pandoc 2.9.2.1，太旧。`scripts/generate-exam-ml.test.ts` 会真跑 pandoc 出 docx 再断产物，于是流水线在打包之前就断了。SEA 产物 = Node 官方预编译二进制 + 注入的 blob，**构建机上没有任何编译动作**，换新发行版不降低产物兼容范围，所以直接用与 `ci.yml` 一致的 `ubuntu-latest`。 |
+| 三个平台都必须装 pandoc | 同一条测试不接受「环境里没有就悄悄跳过」，缺了判失败。Windows 还要把 `C:/Program Files/Pandoc` 写进 `GITHUB_PATH`，否则同一个 job 的后续步骤看不到它。 |
+| macOS 上 postject 报 `error: unknown option '-m'` | postject 1.0.0-alpha.6 的 Mach-O 段名只有 `--macho-segment-name` 长选项（`--help` 实测）。本机是 Windows，这条分支只有 CI 会走到，所以 `sea-packaging.test.ts` 里加了一条源码断言把它钉住。 |
+
 
 接收方拿到文件后：
 

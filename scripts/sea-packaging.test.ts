@@ -326,3 +326,24 @@ test("打包链没有引入 eval / new Function（保持审计里的无动态求
     assert.doesNotMatch(source, /new\s+Function\s*\(/, `${file} 不应出现 new Function`);
   });
 });
+
+test("注入命令的参数写法在各平台都成立（macOS 只认长选项）", () => {
+  const source = fs.readFileSync(path.join(ROOT, "scripts", "build-sea.ts"), "utf8");
+
+  // macOS CI 实测：postject 1.0.0-alpha.6 没有 -m 短选项，传了会 `error: unknown option '-m'`，
+  // 而本机是 Windows，这条分支只有 CI 才会走到，所以用源码断言把它钉住。
+  assert.match(
+    source,
+    /darwin"[\s\S]{0,200}--macho-segment-name/,
+    "darwin 分支的 Mach-O 段名必须用 --macho-segment-name 长选项",
+  );
+  assert.doesNotMatch(source, /\[\s*"-m"\s*,/, "不应出现 postject 不支持的 -m 短选项写法");
+
+  // sentinel fuse 写错的话 postject 会「注入成功但运行时读不到资产」，属于最难查的一类失败，
+  // 这里把它与 Node 文档里的固定值一起钉住。
+  assert.match(
+    source,
+    /NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2/,
+    "sentinel fuse 必须是 Node 22 约定的固定值",
+  );
+});

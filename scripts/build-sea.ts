@@ -407,7 +407,9 @@ function buildBinary(target) {
     BLOB_FILE,
     "--sentinel-fuse",
     NODE_SEA_FUSE,
-    ...(process.platform === "darwin" ? ["-m", "__DATA,__sea"] : []),
+    // 只能用长选项：postject 1.0.0-alpha.6 的 `--help` 里 Mach-O 段名只有
+    // --macho-segment-name，没有 -m 短选项（macOS CI 实测 `error: unknown option '-m'`）。
+    ...(process.platform === "darwin" ? ["--macho-segment-name", "NODE_SEA"] : []),
   ];
 
   if (postject && postject.endsWith("cli.js")) {
