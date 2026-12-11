@@ -14,6 +14,17 @@ const COURSES = {
     fillPerTopic: 1,
     defaultFileName: "cv-2025-2-A.md",
   },
+  // al / py 的填空题容量只有 12 道（8 / 9 个专题各 1 道也就 8~9 道），所以 fillPerTopic 取 1，
+  // 差额由 makePaper 里的 padToCount 从整库补齐；题量与分值按各自的容量配平到 100 分，
+  // 见 templates/examif.json 的 layout。
+  al: {
+    fillPerTopic: 1,
+    defaultFileName: "al-2026-1-A.md",
+  },
+  py: {
+    fillPerTopic: 1,
+    defaultFileName: "py-2026-1-A.md",
+  },
 };
 
 function createCourseGenerator(courseCode) {

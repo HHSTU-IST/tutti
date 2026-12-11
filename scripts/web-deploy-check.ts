@@ -6,6 +6,7 @@ const uploadRules = require("../web/lib/upload-rules.ts");
 const { DATA_DIR, ensureWritable, isInsideAppDir } = require("../web/lib/data-dir.ts");
 const { deploymentWarnings } = require("../web/lib/deployment-warnings.ts");
 const openLogin = require("../web/lib/open-login.ts");
+const examExport = require("../web/lib/exam-export.ts");
 const { createReporter } = require("./check-report.ts");
 
 const reporter = createReporter();
@@ -103,12 +104,44 @@ function checkDataDir() {
   );
 }
 
+// 出卷链路自检：模板与考试配置读得到、课程配得上模板、卷子在内存里拼得起来。
+// 单文件版最典型的故障是「exe 用旧的 build-sea 打的，快照里没有 templates 资产」——
+// 这种问题在网页上要点到「生成试卷」才炸，部署阶段就该红出来。
+function checkExamTemplates() {
+  try {
+    const options = examExport.examCandidates();
+    if (!options.courses.length) {
+      return report(false, "试卷导出可用", "templates/examif.json 里没有可导出的课程记录");
+    }
+
+    const lines = [];
+    for (const course of options.courses) {
+      const paper = examExport.buildExamPaper({
+        courseCode: course.id,
+        templateKey: course.templateKeys[0],
+      });
+      const questionTotal = Object.values(paper.counts).reduce(
+        (sum: number, value: unknown) => sum + Number(value || 0),
+        0,
+      );
+      lines.push(
+        `${course.id}：${paper.spec.courseName} ${questionTotal} 题 / ${paper.totalScore} 分`,
+      );
+    }
+
+    return report(true, "试卷导出可用", lines.join("\n"));
+  } catch (error) {
+    return report(false, "试卷导出可用", error.message);
+  }
+}
+
 function main() {
   console.log("网页版运行自检（对应 docs/development.md 的「部署清单 · 网页版」）\n");
 
   checkAccounts();
   checkSessionStore();
   checkDataDir();
+  checkExamTemplates();
 
   reporter.print();
 }

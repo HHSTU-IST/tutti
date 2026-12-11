@@ -60,6 +60,7 @@
         <div class="view-head">
           <h1>选择题库</h1>
           <p class="muted" id="courses-hint"></p>
+          <button id="open-export" class="link-btn" type="button" hidden>导出试卷 →</button>
         </div>
         <div id="course-grid" class="grid"></div>
         <p id="courses-msg" class="error" role="status" aria-live="polite" hidden></p>
@@ -193,6 +194,88 @@
         <div class="actions">
           <button id="retry-btn" class="primary-btn" type="button">再练一次</button>
           <button id="finish-btn" class="ghost-btn" type="button">返回专题</button>
+        </div>
+      </section>
+
+      <section id="export-view" hidden>
+        <div class="view-head">
+          <button id="export-back" class="link-btn" type="button">← 返回题库</button>
+          <h1>导出试卷</h1>
+          <p class="muted">
+            按课程模板组卷，导出可编辑的 Markdown（试卷 + 答案）与可直接打印的 HTML。
+          </p>
+        </div>
+
+        <div class="card export-card">
+          <span id="export-course-label" class="field-label">课程</span>
+          <div
+            id="export-courses"
+            class="radio-row"
+            role="radiogroup"
+            aria-labelledby="export-course-label"
+          ></div>
+
+          <label for="export-template">试卷模板</label>
+          <select id="export-template"></select>
+          <p id="export-template-hint" class="muted hint"></p>
+
+          <div class="field-grid">
+            <div>
+              <label for="export-course-name">课程名称</label>
+              <input id="export-course-name" type="text" autocomplete="off" maxlength="40" />
+            </div>
+            <div>
+              <label for="export-paper-code">试卷代码</label>
+              <input id="export-paper-code" type="text" autocomplete="off" maxlength="32" />
+            </div>
+            <div>
+              <label for="export-grade">年级</label>
+              <select id="export-grade"></select>
+            </div>
+            <div>
+              <label for="export-year">学年</label>
+              <select id="export-year"></select>
+            </div>
+            <div>
+              <label for="export-term">学期</label>
+              <select id="export-term">
+                <option value="1">第一学期</option>
+                <option value="2">第二学期</option>
+              </select>
+            </div>
+            <div>
+              <label for="export-version">卷别</label>
+              <select id="export-version">
+                <option value="A">A 卷</option>
+                <option value="B">B 卷</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button id="export-btn" class="primary-btn" type="button">生成试卷</button>
+          </div>
+          <p
+            id="export-msg"
+            class="error"
+            role="status"
+            aria-live="polite"
+            tabindex="-1"
+            hidden
+          ></p>
+        </div>
+
+        <div id="export-result" class="card export-result" hidden>
+          <h2>已生成</h2>
+          <p id="export-summary" class="muted"></p>
+          <ul id="export-warnings" class="warn-list" hidden></ul>
+          <div class="actions">
+            <button id="dl-paper" class="primary-btn" type="button">下载试卷 .md</button>
+            <button id="dl-answer" class="ghost-btn" type="button">下载答案 .md</button>
+            <button id="dl-html" class="ghost-btn" type="button">下载打印 .html</button>
+            <button id="export-preview" class="link-btn" type="button">预览</button>
+          </div>
+          <iframe id="export-frame" class="export-frame" title="试卷预览" hidden></iframe>
         </div>
       </section>
     </main>

@@ -28,9 +28,9 @@ node scripts/build-sea.ts # 产出 dist/tutti-<版本>-<平台>-<架构>[.exe]
 
 | 项 | 实测值 |
 | --- | --- |
-| 打进快照的模块 | 22 个，`app.cjs` 122,888 字节 |
-| 打进快照的资产 | 9 项（前端 3 + 题库 JSON 4 + 课程清单 + 构建信息） |
-| 成品体积 | 83.4 MB |
+| 打进快照的模块 | 25 个，`app.cjs` 164,219 字节 |
+| 打进快照的资产 | 11 项（前端 3 + 题库 JSON 4 + 课程清单 + 构建信息 + 出卷模板 2） |
+| 成品体积 | 83.5 MB |
 | 构建耗时 | 约 11 秒 |
 
 体积大头是内嵌的 Node 运行时本身，与题库大小基本无关。
@@ -49,7 +49,7 @@ tutti help
 
 ### 桌面窗口（GUI）
 
-做法是**让系统里已有的 Chromium 内核浏览器充当窗口宿主**：`msedge.exe --app=http://127.0.0.1:PORT --window-size=1240,860 --no-first-run --no-default-browser-check --user-data-dir=<数据目录>/browser-profile` 开出来的是没有地址栏、没有标签页的独立窗口，视觉上就是原生 app，而实现只用内置的 `child_process`——一行依赖都不加，SEA 打包链与三平台 CI 都不受影响，回归只需为这一层补几条纯依赖注入的用例（全套现在 164 条）。
+做法是**让系统里已有的 Chromium 内核浏览器充当窗口宿主**：`msedge.exe --app=http://127.0.0.1:PORT --window-size=1240,860 --no-first-run --no-default-browser-check --user-data-dir=<数据目录>/browser-profile` 开出来的是没有地址栏、没有标签页的独立窗口，视觉上就是原生 app，而实现只用内置的 `child_process`——一行依赖都不加，SEA 打包链与三平台 CI 都不受影响，回归只需为这一层补几条纯依赖注入的用例（全套现在 180 条）。
 
 **为什么不是 Electron / Tauri**（这条是硬约束逼出来的，不是嫌麻烦）：实测 SEA 快照内 `require()` 读不到 exe 旁边的磁盘文件（`No such built-in module: <绝对路径>`），所以任何原生窗口插件（`.node`）都进不了单文件；要嵌窗口就必须再带一个宿主进程，等于把「一个 exe 交付」这个卖点推翻，还要给三平台 CI 加 Rust 或 Electron 工具链。
 
@@ -90,6 +90,17 @@ tutti help
 
 首次使用不再必须 `tutti accounts init`。要恢复口令校验的完整步骤：设 `TUTTI_OPEN_LOGIN=0` → 重启 → `tutti accounts init`（随机口令**只打印一次**）。历史泄露口令（`admin2026` / `demo2026`）在要登录的形态下仍然被拒绝。
 
+### 导出试卷
+
+GUI 里的「导出试卷」是纯 exe 内完成的：组卷逻辑（`scripts/generate-exam.ts` 的 `makePaper`）只吃内存里的题库与模板，服务端封装在 `web/lib/exam-export.ts`，接口 `GET /api/exam/options` / `POST /api/exam/export`，产物三份（试卷 `.md`、答案 `.md`、自包含打印 `.html`）。用法与边界见 [README · 导出试卷](../README.md#导出试卷)。
+
+走这条路而不是复用既有的 `scripts/generate-exam-*.ts` CLI，有两个硬理由：
+
+- **CLI 那条链路要外部程序**：`formatMarkdownText()` spawn `rumdl`，`.docx` 要 spawn `pandoc` 且依赖 `jszip` / `@xmldom/xmldom`（三者都是 devDependencies，不会进 exe）。单文件版的卖点是「拷走就能用」，出卷不能反过来要求装机。
+- **打印 HTML 自带样式**：不引 MathJax、不引 CDN，数学式做降级替换（`\frac{a}{b}` → `a/b`、`x_i` → 下标、`\log` → `log`），机房断网也能打印。
+
+打包侧新增的一条硬约束：`templates/exam-template.md` 与 `templates/examif.json` 现在进了快照资产清单（`build-sea.ts` 的 `writeAssets`，key 与 `generate-exam.ts` 的读取端成对写死）。这两份文件是**只读快照**——现场改 `examif.json` 不会生效，必须重新出包；GUI 能改的只是卷面字段（课程名、试卷代码、年级、学年学期、卷别）。
+
 ## 四、构建原理与几个绕不过去的事实
 
 1. **必须整体打成一个脚本。** 实测：SEA 快照里 `require("<exe 旁边的绝对路径>")` 报 `No such built-in module`，也就是「exe + 源码目录」这种半打包形态在 Node SEA 上不成立。所以 `build-sea.ts` 沿 `require()` 的字符串字面量走完整张依赖图，逐模块剥类型、包成 CJS 模块，产出一个 `app.cjs`。
@@ -97,7 +108,8 @@ tutti help
 3. **题库改成 JSON 资产，而不是把 `.ts` 塞进快照。** `data/topic-<id>.ts` 的契约就是「`module.exports =` 一段严格 JSON」，构建期 require 后 `JSON.stringify` 落资产，并用 `util.isDeepStrictEqual` 校验往返无损——这样运行期只需 `JSON.parse`，**不引入 `eval` / `new Function`**（回归里专门有一条守住这一点）。
 4. **课程发现从扫目录改为资产清单。** 开发态靠 `fs.readdirSync(data)` 发现课程；exe 里没有 `data/` 目录可扫，构建期把目录扫描结果固化成资产 `data/course-ids.json`。也就是说：**exe 里的课程集合等于打包那一刻仓库里的题库集合**，新增课程后要重新出包。
 5. **`__dirname` 在 exe 里指向 exe 所在目录**，快照里并没有 `web/public`、`data/accounts.json`。因此静态文件走资产层（`web/server.ts` 的 `packaged.PACKAGED` 分支），账号表走运行数据目录。
-6. **不能交叉编译。** SEA 注入的是「当前这台机器上的 node 二进制」，所以三平台产物必须由 `.github/workflows/release.yml` 的矩阵各跑一次；macOS 还要先 `codesign --remove-signature` 再注入、注入后 ad-hoc 重签。
+6. **模块加载期的 `readFileSync` 是隐形炸弹，出卷链路为此改过写法。** `generate-exam.ts` 原来在**模块顶层**读 `templates/examif.json`：exe 里 `__dirname` 是 exe 所在目录、没有 `templates/`，于是 `require` 到这个模块的瞬间就抛裸栈，而且只在成品上复现（源码态永远正常）。现在两份模板都改成**首次使用时**再取，取值优先走资产层（`packaged.readAssetString`），读不到就抛一句点名资产 key 的中文错误。「谁在顶层读文件」这条以后加模块也要盯。
+7. **不能交叉编译。** SEA 注入的是「当前这台机器上的 node 二进制」，所以三平台产物必须由 `.github/workflows/release.yml` 的矩阵各跑一次；macOS 还要先 `codesign --remove-signature` 再注入、注入后 ad-hoc 重签。
 
 ## 五、落盘位置
 
@@ -105,6 +117,7 @@ tutti help
 | --- | --- |
 | 账号表 `accounts.json`、会话 `sessions/`、上传规则 `upload-rules.json`、学员作业 `uploads/`、启动计数 `runtime-state.json` | 默认 **exe 旁边的 `data/`**；该目录不可写（例如装进 `C:\Program Files`）时退回系统用户数据目录：Windows `%LOCALAPPDATA%\tutti`、macOS `~/Library/Application Support/tutti`、Linux `$XDG_DATA_HOME 或 ~/.local/share/tutti` |
 | 应用窗口用的浏览器配置 | `<上面那个数据目录>/browser-profile`（首个窗口时由浏览器自己创建，约 100 MB 起）。删掉它等于给窗口重置环境，不影响用户自己浏览器里的配置 |
+| 导出的试卷 | **不落在服务器上**。`/api/exam/export` 只在内存里组卷并把文本还给浏览器，下载由浏览器决定存哪儿（默认进系统「下载」目录）；因此多开几个窗口出卷不会往数据目录堆文件，也不需要备份它们 |
 | 环境变量 | 与源码部署基本一致：`PORT` / `HOST` / `TUTTI_DATA_DIR` / `TUTTI_SESSION_STORE` / `TUTTI_COOKIE_SECURE` / `TUTTI_TRUST_PROXY` / `TUTTI_REQUEST_TIMEOUT_SEC` / `TUTTI_OPEN_LOGIN` …，清单见 README |
 
 **口令哈希不会被打进 exe**——`data/accounts.json` 是运行期私密数据，只落在上面的可写目录里。
@@ -117,7 +130,7 @@ tutti help
 
 矩阵：`windows-latest`（win32-x64）、`ubuntu-latest`（linux-x64）、`macos-15`（darwin-arm64）。
 
-**下面这几处镜像与依赖选择都是 CI 实测撞出来的，不是随手写的：**
+下面这几处镜像与依赖选择都是 CI 实测撞出来的，不是随手写的：
 
 | 现象 | 结论 |
 | --- | --- |
@@ -125,7 +138,6 @@ tutti help
 | `ubuntu-22.04` 在 `npm test` 就红：`The extension tex_math_dollars is not supported for gfm` | 该发行版 apt 装的是 pandoc 2.9.2.1，太旧。`scripts/generate-exam-ml.test.ts` 会真跑 pandoc 出 docx 再断产物，于是流水线在打包之前就断了。SEA 产物 = Node 官方预编译二进制 + 注入的 blob，**构建机上没有任何编译动作**，换新发行版不降低产物兼容范围，所以直接用与 `ci.yml` 一致的 `ubuntu-latest`。 |
 | 三个平台都必须装 pandoc | 同一条测试不接受「环境里没有就悄悄跳过」，缺了判失败。Windows 还要把 `C:/Program Files/Pandoc` 写进 `GITHUB_PATH`，否则同一个 job 的后续步骤看不到它。 |
 | macOS 上 postject 报 `error: unknown option '-m'` | postject 1.0.0-alpha.6 的 Mach-O 段名只有 `--macho-segment-name` 长选项（`--help` 实测）。本机是 Windows，这条分支只有 CI 会走到，所以 `sea-packaging.test.ts` 里加了一条源码断言把它钉住。 |
-
 
 接收方拿到文件后：
 
@@ -142,8 +154,8 @@ Get-FileHash .\tutti-1.0.0-win32-x64.exe -Algorithm SHA256
 2. **换机器 = 换数据。** 题库在 exe 里是**只读快照**，收到新题库文件不会自动生效，必须重新打包；账号与作业在 `data/` 里，拷 exe 时记得一起拷。
 3. **不能远程更新。** Release 只是文件分发，没有自动升级通道，升级靠换 exe，`tutti version` 用来确认对方到底跑的是哪一版。
 4. **组卷答案仍只在内存。** 与源码部署一样的单实例设计：一个 exe 就是一台机器一个实例，别把它横向扩成多份再放负载均衡（否则答题会中途报「当前没有进行中的练习」）。
-5. **试卷导出不在 exe 里。** 需要导卷请从源码仓库跑 `scripts/generate-exam.ts` 并安装 pandoc。
-6. **换 runtime 的路线未采纳。** Bun `--compile` 能一条命令交叉出多平台产物，但会把 HTTP 超时语义、`crypto.pbkdf2` 时序、Cookie 行为搬到另一套 runtime 上，本仓 164 条安全与功能回归需要在 Bun 上重跑一遍才可信；Docker 反而要求对方装 Docker Desktop。因此选 SEA。
+5. **exe 里能出「可打印的整卷」，出不了 `.docx`。** GUI 的导出试卷走纯内存组卷（Markdown + 自包含 HTML），零外部依赖；要 Word 版必须回源码仓库跑 `scripts/generate-exam-<课程码>.ts` 并装好 pandoc 与 devDependencies——这条边界是格式本身带的（OOXML 要拼包、要外部转换器），不是打包偷懒。
+6. **换 runtime 的路线未采纳。** Bun `--compile` 能一条命令交叉出多平台产物，但会把 HTTP 超时语义、`crypto.pbkdf2` 时序、Cookie 行为搬到另一套 runtime 上，本仓 180 条安全与功能回归需要在 Bun 上重跑一遍才可信；Docker 反而要求对方装 Docker Desktop。因此选 SEA。
 
 ## 八、排障速查
 
@@ -163,3 +175,8 @@ Get-FileHash .\tutti-1.0.0-win32-x64.exe -Algorithm SHA256
 | 单文件版怎么还要口令 | 说明免登录被关掉了：环境里存在 `TUTTI_OPEN_LOGIN=0`（或非法值被收口成关闭）。看启动日志 `登录校验:` 那一行即可确认当前形态 |
 | 局域网里别人也能连到我的 exe | 说明显式放开过 `--host=0.0.0.0` / `HOST=…`。默认值是 `127.0.0.1`；要么改回默认，要么同时设 `TUTTI_OPEN_LOGIN=0` 配账号口令 |
 | `data/browser-profile` 越来越大 | 那是窗口自己的浏览器配置缓存，删掉即可复位（不影响用户自己的浏览器，也不影响题库与作业） |
+| 点「生成试卷」报「单文件版缺少试卷模板资产」 | 这个 exe 是用**旧的 `build-sea.ts`** 打的（资产清单里没有 `templates/*`）。重新 `npm run build:sea` 出包即可，报错文案里点了缺的是哪一项 |
+| 导出页里某门课选不到 / 下拉是空的 | 该课程没在 `scripts/exam-courses.ts` 的 `COURSES` 里登记，或 `templates/examif.json` 没有它的记录；两条都补齐再重打包。没开通的题库同样不会出现（学员账号只列已购课程） |
+| 卷面上「四、计算题」整段没了 | 这是**预期行为**：该课题库没有计算题时整段收缩、后面的大题序号与题号按实际题数重排，结果区会列出对应告警。要真出计算题得先补题 |
+| 改了 `examif.json` 但 exe 里没变 | 模板与配置是打包时的只读快照（见第四节第 6 条），改完必须重新出包；exe 运行期改磁盘上的 `templates/` 不起作用 |
+| 导出的 HTML 双击没样式 / 打印没分页 | 检查有没有被反向代理或安全策略注入 CSP 拦掉内联 `<style>`——产物本身是**单文件内联样式**，不请求任何外部资源，离线必须可用 |

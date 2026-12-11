@@ -23,5 +23,44 @@
       "calcCount": 4,
       "calcScore": 10
     }
+  },
+  "data-structures": {
+    "yearRaw": 2026,
+    "termRaw": 1,
+    "versionRaw": "A",
+    "courseCode": "al",
+    "courseName": "数据结构与算法",
+    "paperCode": "待填写",
+    "targetMajor": "2024级普本计算机科学与技术",
+    "layout": {
+      "singleCount": 20,
+      "singleScore": 2,
+      "judgeCount": 10,
+      "judgeScore": 2,
+      "fillCount": 10,
+      "fillScore": 4,
+      "calcCount": 0,
+      "essayCount": 0
+    }
+  },
+  "python-programming": {
+    "yearRaw": 2026,
+    "termRaw": 1,
+    "versionRaw": "A",
+    "courseCode": "py",
+    "courseName": "Python 程序设计",
+    "paperCode": "待填写",
+    "targetMajor": "2024级普本计算机科学与技术",
+    "layout": {
+      "singleCount": 20,
+      "singleScore": 2,
+      "judgeCount": 10,
+      "judgeScore": 2,
+      "fillCount": 10,
+      "fillScore": 3,
+      "calcCount": 0,
+      "essayCount": 2,
+      "essayScore": 5
+    }
   }
 }

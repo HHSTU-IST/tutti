@@ -67,7 +67,13 @@ test("产物结构：单一脚本 + sea-config + 资产目录齐全", () => {
   assert.equal(config.main, appFile, "SEA main 必须指向 app.cjs");
 
   const courseIds = listCourseIds();
-  const expectedKeys = ["packaged-info.json", "data/course-ids.json"]
+  const expectedKeys = [
+    "packaged-info.json",
+    "data/course-ids.json",
+    // 出卷链路的两份配置：exe 里没有 templates/ 目录，web/lib/exam-export.ts 全靠这两项资产。
+    "templates/exam-template.md",
+    "templates/examif.json",
+  ]
     .concat(["index.html", "app.js", "style.css"].map((file) => `public/${file}`))
     .concat(courseIds.map((id) => `data/topic-${id}.json`))
     .sort();
@@ -91,8 +97,12 @@ test("依赖图覆盖 web 运行链，且 ESM 服务模块的导出没被漏掉"
     "web/lib/upload-rules.ts",
     "web/lib/data-dir.ts",
     "web/lib/cli-hint.ts",
+    "web/lib/exam-export.ts",
     "scripts/load-topic-bank.ts",
     "scripts/manage-accounts.ts",
+    // 导出试卷链路：漏任何一个都会在 exe 里以「点导出才报错」的形式暴露，源码态测不出来。
+    "scripts/exam-courses.ts",
+    "scripts/generate-exam.ts",
     "services/quiz-engine.ts",
     "services/upload-rules.ts",
   ].forEach((id) => assert.ok(ids.includes(id), `依赖图缺模块 ${id}`));

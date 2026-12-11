@@ -3,28 +3,145 @@ const path = require("path");
 // Resolved at call time so callers (and tests) can stub child_process.spawnSync.
 const childProcess = require("child_process");
 const { deriveTopicOrder } = require("../web/lib/catalog.ts");
+const packaged = require("../web/lib/packaged.ts");
 // Template is shared by every course: course-specific values are {{placeholders}}.
 const templatePath = path.join(__dirname, "../templates/exam-template.md");
 const examifPath = path.join(__dirname, "../templates/examif.json");
 const docxScriptPath = path.join(__dirname, "generate-exam-docx.ts");
-
 // docx 导出由 Node 版脚本完成，使用当前 Node 解释器执行，不再依赖 Python/.venv。
 
-const examif = JSON.parse(fs.readFileSync(examifPath, "utf8"));
+// 单文件版（Node SEA）里没有 templates/ 目录可读：这两份配置在构建期被打成快照资产，
+// key 与 scripts/build-sea.ts 的 ASSET_KEYS 必须一致。以前 examif 是在模块加载时
+// 直接 readFileSync 的——exe 里 require 到这一行就整条链路崩，且只在成品上复现。
+const TEMPLATE_ASSET_KEY = "templates/exam-template.md";
+const EXAMIF_ASSET_KEY = "templates/examif.json";
+
+function readTemplateSource(assetKey, filePath, label) {
+  if (packaged.PACKAGED) {
+    const text = packaged.readAssetString(assetKey);
+    if (!text) {
+      throw new Error(
+        `单文件版缺少${label}资产「${assetKey}」，请用当前的 scripts/build-sea.ts 重新打包。`,
+      );
+    }
+    return text;
+  }
+
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`未找到${label}：${filePath}`);
+  }
+  return fs.readFileSync(filePath, "utf8");
+}
 
 let templateCache = null;
 
 function getTemplate() {
   if (templateCache !== null) return templateCache;
 
-  if (!fs.existsSync(templatePath)) {
-    throw new Error(
-      `未找到试卷模板：${templatePath}。模板为各课程共用，课程名通过 {{courseName}} 占位符替换。`,
-    );
+  const text = readTemplateSource(
+    TEMPLATE_ASSET_KEY,
+    templatePath,
+    "试卷模板 templates/exam-template.md",
+  );
+  if (!text.includes("{{singleQuestions}}")) {
+    // 占位符被误删时宁可在这里停住：否则模板会原样导出，卷面上留下 {{...}} 却 exit 0。
+    throw new Error("试卷模板缺少 {{singleQuestions}} 占位符，无法填充试题内容。");
   }
 
-  templateCache = fs.readFileSync(templatePath, "utf8");
+  templateCache = text;
   return templateCache;
+}
+
+let examifCache = null;
+
+function loadExamif() {
+  if (examifCache !== null) return examifCache;
+
+  const raw = readTemplateSource(EXAMIF_ASSET_KEY, examifPath, "考试配置 templates/examif.json");
+  let parsed = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`考试配置不是合法 JSON：${error.message}`);
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    !Object.keys(parsed).length
+  ) {
+    throw new Error(`未读取到考试配置：${examifPath}`);
+  }
+
+  examifCache = parsed;
+  return examifCache;
+}
+
+// 给 GUI 列模板用：只回「能安全填进模板」的字段，按 courseCode 归组。
+function listExamTemplates() {
+  const entries = Object.entries(loadExamif());
+
+  return entries.map(([key, record]: [string, any]) => ({
+    key,
+    courseCode: String(record.courseCode || "").toLowerCase(),
+    courseName: record.courseName || "",
+    yearRaw: Number(record.yearRaw) || null,
+    termRaw: Number(record.termRaw) || null,
+    versionRaw: record.versionRaw || "A",
+    paperCode: record.paperCode || "",
+    targetMajor: record.targetMajor || "",
+    layout: record.layout || {},
+  }));
+}
+
+const CN_ORDINALS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
+
+function cnOrdinal(index) {
+  return CN_ORDINALS[index - 1] || String(index);
+}
+
+const NUMBERED_SECTION_RE = /^##\s*[一二三四五六七八九十]+、/;
+
+// 收缩空题型段：模板里的五大题是写死的，某门课没有计算题 / 简答题（al、py 就是）时会留下
+// 「## 四、计算题（每小题15分，共0分）」顶着一段空白，卷面直接废掉。这里整段丢弃，
+// 并把剩下的中文序号重排成连续的一、二、三……
+// 各段都有内容时输出逐字符不变（连空格都不重排），ml/cv 的既有回归据此钉死。
+function compactQuestionSections(text) {
+  const lines = String(text).split("\n");
+  const blocks = [];
+  let current = { heading: null, body: [] };
+
+  for (const line of lines) {
+    if (line.startsWith("## ")) {
+      blocks.push(current);
+      current = { heading: line, body: [] };
+    } else {
+      current.body.push(line);
+    }
+  }
+  blocks.push(current);
+
+  let ordinal = 0;
+  const kept = [];
+
+  for (const block of blocks) {
+    const heading = block.heading;
+    const numbered = Boolean(heading) && NUMBERED_SECTION_RE.test(heading);
+    const hasBody = block.body.some((line) => line.trim() !== "");
+
+    if (numbered && !hasBody) continue; // 空的大题段整段丢弃
+    if (numbered) {
+      ordinal += 1;
+      const fixed = heading.replace(NUMBERED_SECTION_RE, `## ${cnOrdinal(ordinal)}、`);
+      kept.push(fixed); // 序号本来就正确时 fixed 与 heading 完全相同
+    } else if (heading) {
+      kept.push(heading); // 「## 注意事项」这类无序号段落原样保留
+    }
+    kept.push(...block.body);
+  }
+
+  return kept.join("\n");
 }
 
 const DEFAULT_EXAM_LAYOUT = {
@@ -112,6 +229,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
   }
 
   function loadExamSpec(inputArg) {
+    const examif = loadExamif();
     const entries = Object.entries(examif);
     if (!entries.length) {
       throw new Error(`未读取到考试配置：${examifPath}`);
@@ -354,11 +472,14 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
     const calcQuestions = pickRandomMany(bank.calcQuestions || [], layout.calcCount);
     const essayQuestions = pickRandomMany(bank.combined || [], layout.essayCount);
 
+    // 题号与分值一律按**实际抽到的题数**推：题库某一类题不够（或压根没有，如 al/py 没有计算题）时，
+    // 按 layout 的目标数排号会留下空档——第 4 大题 0 道题却占 2 个号，简答题从 43 开始、
+    // 卷面总分也凑不回 100。
     const singleStart = 1;
-    const judgeStart = singleStart + layout.singleCount;
-    const fillStart = judgeStart + layout.judgeCount;
-    const calcStart = fillStart + layout.fillCount;
-    const essayStart = calcStart + layout.calcCount;
+    const judgeStart = singleStart + single.length;
+    const fillStart = judgeStart + judge.length;
+    const calcStart = fillStart + fill.length;
+    const essayStart = calcStart + calcQuestions.length;
     const singleBlock = single
       .map((question, index) => renderSingle(question, index + singleStart))
       .join("\n");
@@ -375,7 +496,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       .map((question, index) => renderEssay(question, index + essayStart))
       .join("\n\n");
 
-    const paper = fillTemplate(getTemplate(), {
+    const filledPaper = fillTemplate(getTemplate(), {
       school: layout.school,
       academicYear: spec.academicYear,
       term: spec.term,
@@ -383,17 +504,17 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       paperVersion: spec.paperVersion,
       paperCode: spec.paperCode,
       targetMajor: spec.targetMajor,
-      // 各题型的单题分值与总分由 layout 派生，试题页与答案页两处同源，不再写死。
+      // 各题型的单题分值与总分由「实际题量 × 分值」派生，试题页与答案页两处同源，不再写死。
       singleScore: layout.singleScore,
-      singleTotal: sectionTotal(layout.singleCount, layout.singleScore),
+      singleTotal: sectionTotal(single.length, layout.singleScore),
       judgeScore: layout.judgeScore,
-      judgeTotal: sectionTotal(layout.judgeCount, layout.judgeScore),
+      judgeTotal: sectionTotal(judge.length, layout.judgeScore),
       fillScore: layout.fillScore,
-      fillTotal: sectionTotal(layout.fillCount, layout.fillScore),
+      fillTotal: sectionTotal(fill.length, layout.fillScore),
       calcScore: layout.calcScore,
-      calcTotal: sectionTotal(layout.calcCount, layout.calcScore),
+      calcTotal: sectionTotal(calcQuestions.length, layout.calcScore),
       essayScore: layout.essayScore,
-      essayTotal: sectionTotal(layout.essayCount, layout.essayScore),
+      essayTotal: sectionTotal(essayQuestions.length, layout.essayScore),
       singleQuestions: singleBlock,
       judgeQuestions: judgeBlock,
       fillQuestions: fillBlock,
@@ -401,43 +522,68 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       essayQuestions: essayBlock,
     });
 
+    const paper = compactQuestionSections(filledPaper);
+
+    const answerSections = [
+      {
+        title: "单项选择题",
+        score: layout.singleScore,
+        total: sectionTotal(single.length, layout.singleScore),
+        body: joinGrouped(
+          single.map((q, i) => `${i + singleStart}. ${q.correctAnswer}`),
+          5,
+        ),
+      },
+      {
+        title: "判断题",
+        score: layout.judgeScore,
+        total: sectionTotal(judge.length, layout.judgeScore),
+        body: joinGrouped(
+          judge.map((q, i) => `${i + judgeStart}. ${q.correctAnswer === "A" ? "T" : "F"}`),
+          5,
+        ),
+      },
+      {
+        title: "填空题",
+        score: layout.fillScore,
+        total: sectionTotal(fill.length, layout.fillScore),
+        body: joinGrouped(
+          fill.map((q, i) => `${i + fillStart}. ${q.correctAnswer}`),
+          5,
+        ),
+      },
+      {
+        title: "计算题",
+        score: layout.calcScore,
+        total: sectionTotal(calcQuestions.length, layout.calcScore),
+        body: calcQuestions
+          .map((q, i) => `### ${i + calcStart}. ${q.prompt || "计算题"}\n\n${q.answer}`)
+          .join("\n\n"),
+      },
+      {
+        title: "简答题",
+        score: layout.essayScore,
+        total: sectionTotal(essayQuestions.length, layout.essayScore),
+        body: essayQuestions
+          .map((q, i) => `### ${i + essayStart}. ${q.prompt || "简答题"}\n\n${q.answer}`)
+          .join("\n\n"),
+      },
+    ].filter((section) => String(section.body || "").trim());
+
+    const answerLines = answerSections.flatMap((section, index) => [
+      `## ${cnOrdinal(index + 1)}、${section.title}（每小题${section.score}分，共${section.total}分）`,
+      ``,
+      section.body,
+      ``,
+    ]);
+    answerLines.pop();
+
     const answer = [
       `# ${layout.school}${spec.academicYear}学年${spec.term}学期期末考试`,
       ``,
       `《${spec.courseName}》试题（${spec.paperVersion}卷）参考答案`,
       ``,
-      `## 一、单项选择题（每小题${layout.singleScore}分，共${sectionTotal(layout.singleCount, layout.singleScore)}分）`,
-      ``,
-      joinGrouped(
-        single.map((q, i) => `${i + singleStart}. ${q.correctAnswer}`),
-        5,
-      ),
-      ``,
-      `## 二、判断题（每小题${layout.judgeScore}分，共${sectionTotal(layout.judgeCount, layout.judgeScore)}分）`,
-      ``,
-      joinGrouped(
-        judge.map((q, i) => `${i + judgeStart}. ${q.correctAnswer === "A" ? "T" : "F"}`),
-        5,
-      ),
-      ``,
-      `## 三、填空题（每小题${layout.fillScore}分，共${sectionTotal(layout.fillCount, layout.fillScore)}分）`,
-      ``,
-      joinGrouped(
-        fill.map((q, i) => `${i + fillStart}. ${q.correctAnswer}`),
-        5,
-      ),
-      ``,
-      `## 四、计算题（每小题${layout.calcScore}分，共${sectionTotal(layout.calcCount, layout.calcScore)}分）`,
-      ``,
-      calcQuestions
-        .map((q, i) => `### ${i + calcStart}. ${q.prompt || "计算题"}\n\n${q.answer}`)
-        .join("\n\n"),
-      ``,
-      `## 五、简答题（每小题${layout.essayScore}分，共${sectionTotal(layout.essayCount, layout.essayScore)}分）`,
-      ``,
-      essayQuestions
-        .map((q, i) => `### ${i + essayStart}. ${q.prompt || "简答题"}\n\n${q.answer}`)
-        .join("\n\n"),
+      ...answerLines,
     ].join("\n");
 
     return {
@@ -525,6 +671,8 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
   return {
     buildManifestEntry,
     buildVersionArtifacts,
+    calculateAcademicYear,
+    calculateTermLabel,
     fillTemplate,
     formatMarkdownText,
     loadExamSpec,
@@ -536,4 +684,9 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
   };
 }
 
-module.exports = { createExamGenerator };
+module.exports = {
+  DEFAULT_EXAM_LAYOUT,
+  compactQuestionSections,
+  createExamGenerator,
+  listExamTemplates,
+};

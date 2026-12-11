@@ -15,6 +15,7 @@ const { markBoot, readState } = require("./lib/runtime-state.ts");
 const { loopbackUrl, openLocalUi, resolveOpenChoice } = require("./lib/open-window.ts");
 const packaged = require("./lib/packaged.ts");
 const openLogin = require("./lib/open-login.ts");
+const examExport = require("./lib/exam-export.ts");
 
 // 快照里的静态文件资产前缀：URL `/style.css` → 资产 key `public/style.css`（构建期由
 // scripts/build-sea.ts 从 web/public 写入，见其 ASSET_KEYS 说明）。
@@ -479,6 +480,40 @@ async function handleDeleteUpload(session, id) {
   }
 }
 
+// 导出试卷的候选清单。未开通的题库在这里就被滤掉：GUI 的选课单选框只列能真出卷的课程，
+// 而不是列出来再让人点了拿到 403。
+function handleExamOptions(session) {
+  const candidates = examExport.examCandidates();
+  const courses = candidates.courses.filter((course) => canAccess(session, course.id));
+  const allowed = new Set(courses.map((course) => course.id));
+  return {
+    courses,
+    templates: candidates.templates.filter((template) => allowed.has(template.courseCode)),
+    grades: candidates.grades,
+    versions: candidates.versions,
+  };
+}
+
+// 出卷是纯内存计算（题库 + 模板 → 文本），不落盘、不返回可执行内容，
+// 因此没有上传接口那套体积/路径约束；但题量不接受请求覆盖，见 web/lib/exam-export.ts。
+function handleExamExport(session, body) {
+  const courseId = String((body && body.courseCode) || "")
+    .trim()
+    .toLowerCase();
+  if (!canAccess(session, courseId)) {
+    return { status: 403, payload: { error: "该课程尚未开通" } };
+  }
+
+  try {
+    const paper = examExport.buildExamPaper({ ...body, courseCode: courseId });
+    return { status: 200, payload: { ok: true, ...paper } };
+  } catch (error) {
+    // ExamExportError 带 status（400），其余是仓库/模板本身的问题（如单文件缺资产）→ 500。
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    return { status, payload: { error: error.message } };
+  }
+}
+
 async function handleApi(req, res, pathname, body) {
   if (pathname === "/api/login" && req.method === "POST") {
     return await handleLogin(req, res, body);
@@ -513,6 +548,15 @@ async function handleApi(req, res, pathname, body) {
 
   if (pathname === "/api/courses") {
     return sendJson(res, 200, { courses: handleCourses(session) });
+  }
+
+  if (pathname === "/api/exam/options" && req.method === "GET") {
+    return sendJson(res, 200, handleExamOptions(session));
+  }
+
+  if (pathname === "/api/exam/export" && req.method === "POST") {
+    const result = handleExamExport(session, body);
+    return sendJson(res, result.status, result.payload);
   }
 
   const topicsMatch = /^\/api\/courses\/([\w-]+)\/topics$/.exec(pathname);

@@ -7,7 +7,14 @@ const TYPE_LABELS = {
   fill: "填空",
 };
 
-const VIEWS = ["login-view", "courses-view", "topics-view", "quiz-view", "summary-view"];
+const VIEWS = [
+  "login-view",
+  "courses-view",
+  "topics-view",
+  "quiz-view",
+  "summary-view",
+  "export-view",
+];
 
 const dateTimeFormatter = new Intl.DateTimeFormat("zh-CN", {
   dateStyle: "medium",
@@ -30,6 +37,13 @@ const state = {
   answering: false,
   // 上传规则被改过但还没保存，离开前要确认。
   rulesDirty: false,
+  // 导出试卷：候选（课程/模板/年级）、最近一次生成的内容、预览用的 blob 地址。
+  export: {
+    options: null,
+    files: null,
+    course: "",
+    frameUrl: "",
+  },
 };
 
 async function api(path        , options      = {}) {
@@ -100,6 +114,10 @@ function buildUrl(viewId) {
       params.set("count", String(state.count));
       params.set("type", state.type);
       if (viewId === "quiz-view" && state.topicKey) params.set("topic", state.topicKey);
+    }
+    // 导出页只记选了哪门课：刷新后还能接着导出，但不把卷面文本塞进地址栏。
+    if (viewId === "export-view" && state.export.course) {
+      params.set("course", state.export.course);
     }
   }
 
@@ -564,6 +582,272 @@ function showSummary() {
   show("summary-view");
 }
 
+// ---- 导出试卷 ----
+
+const EXPORT_TYPE_LABELS = {
+  single: "单选",
+  judge: "判断",
+  fill: "填空",
+  calc: "计算",
+  essay: "简答",
+};
+
+// 首屏预热与「直接进导出页」可能同时发起，这里复用同一个在途请求，免得打两次接口。
+let exportOptionsRequest = null;
+
+async function loadExportOptions() {
+  if (state.export.options) return state.export.options;
+
+  if (!exportOptionsRequest) {
+    exportOptionsRequest = api("/api/exam/options")
+      .then((options) => {
+        state.export.options = options;
+        renderExportCourses();
+        return options;
+      })
+      .finally(() => {
+        exportOptionsRequest = null;
+      });
+  }
+
+  return exportOptionsRequest;
+}
+
+function fillSelect(id, values, selected) {
+  const select = el(id);
+  select.textContent = "";
+  values.forEach((value) => {
+    const option = document.createElement("option");
+    option.value = String(value);
+    option.textContent = String(value);
+    if (String(value) === String(selected)) option.selected = true;
+    select.append(option);
+  });
+}
+
+// 单选框由候选生成：题库开通情况是每个账号不同的，写死在 HTML 里迟早和权限打架。
+function renderExportCourses(preferred = "") {
+  const box = el("export-courses");
+  box.textContent = "";
+
+  (state.export.options.courses || []).forEach((course, index) => {
+    const label = document.createElement("label");
+    label.className = "radio-item";
+
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "export-course";
+    input.value = course.id;
+    input.checked = course.id === preferred || (!preferred && index === 0);
+    input.addEventListener("change", () => {
+      syncExportTemplates();
+      syncUrl();
+    });
+
+    const text = document.createElement("span");
+    text.textContent = `${course.title} · ${course.questionTotal} 题`;
+
+    label.append(input, text);
+    box.append(label);
+  });
+
+  syncExportTemplates();
+}
+
+function selectedExportCourse() {
+  // querySelector 只回 Element，取表单值要收窄类型（本仓其余处同理用 as，不用 JSDoc 断言——
+  // `/** @type */ (x)` 这种写法在 .ts 文件里不生效）。
+  const checked = document.querySelector('input[name="export-course"]:checked')       ;
+  return checked ? String(checked.value) : "";
+}
+
+function currentTemplate() {
+  const key = el("export-template").value;
+  return (state.export.options.templates || []).find((item) => item.key === key) || null;
+}
+
+function templateTargetGrade(targetMajor) {
+  const match = String(targetMajor || "").match(/(\d{4})级/);
+  return match ? `${match[1]}级` : "";
+}
+
+function syncExportTemplates() {
+  const courseCode = selectedExportCourse();
+  const templates = (state.export.options.templates || []).filter(
+    (item) => item.courseCode === courseCode,
+  );
+
+  fillSelect(
+    "export-template",
+    templates.map((item) => item.key),
+    templates.length ? templates[0].key : "",
+  );
+  // 下拉里显示课程名比 examif 的英文键名有用，但 value 仍是键名（服务端按它取模板）。
+  const select = el("export-template")       ;
+  Array.from(select.options).forEach((option     ) => {
+    const template = templates.find((item) => item.key === option.value);
+    if (template) {
+      option.textContent = `${template.courseName} · ${template.yearRaw}/${template.termRaw} ${template.versionRaw}卷`;
+    }
+  });
+
+  state.export.course = courseCode;
+  fillExportFields();
+}
+
+function fillExportFields() {
+  const template = currentTemplate();
+  const hint = el("export-template-hint");
+
+  if (!template) {
+    hint.textContent = "这门课还没有可用模板：请在 templates/examif.json 里补一条记录。";
+    return;
+  }
+
+  el("export-course-name").value = template.courseName || "";
+  el("export-paper-code").value = template.paperCode || "";
+  fillSelect(
+    "export-grade",
+    state.export.options.grades,
+    templateTargetGrade(template.targetMajor),
+  );
+
+  const years = [];
+  for (let year = template.yearRaw - 2; year <= template.yearRaw + 2; year += 1) years.push(year);
+  fillSelect("export-year", years, template.yearRaw);
+  el("export-term").value = String(template.termRaw);
+  el("export-version").value = template.versionRaw || "A";
+
+  hint.textContent = `适用对象 ${template.targetMajor} · 题量与分值由模板决定，卷面内容如需改动请在下载后用 Markdown 编辑`;
+}
+
+function renderExportResult(data) {
+  const counts = Object.keys(data.counts || {})
+    .filter((type) => data.counts[type])
+    .map((type) => `${EXPORT_TYPE_LABELS[type] || type} ${data.counts[type]} 题`);
+
+  el("export-summary").textContent =
+    `${data.spec.courseName}（${data.spec.paperVersion}卷）· ${data.spec.academicYear} ${data.spec.term}学期 · ` +
+    `${data.spec.targetMajor} · ${counts.join("、")} · 全卷 ${data.totalScore} 分`;
+
+  const list = el("export-warnings");
+  list.textContent = "";
+  (data.warnings || []).forEach((text) => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    list.append(item);
+  });
+  list.hidden = !(data.warnings || []).length;
+
+  releaseExportFrame();
+  el("export-result").hidden = false;
+}
+
+function releaseExportFrame() {
+  const frame = el("export-frame");
+  if (state.export.frameUrl) {
+    URL.revokeObjectURL(state.export.frameUrl);
+    state.export.frameUrl = "";
+  }
+  frame.removeAttribute("src");
+  frame.hidden = true;
+  el("export-preview").textContent = "预览";
+}
+
+// 文件名由服务端拼（课程码-学年-学期-卷别），前端只补扩展名，用户输入进不了文件名。
+// .md 带 BOM：教师端第一步常是记事本/Word 打开，无 BOM 的 UTF-8 中文在记事本旧版本里会乱码。
+function downloadText(fileName, text, mime, withBom) {
+  const parts = withBom ? [String.fromCharCode(0xfeff), text] : [text];
+  const url = URL.createObjectURL(new Blob(parts, { type: `${mime};charset=utf-8` }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // 立即 revoke 会让部分浏览器只下载到半截文件，留 10 秒再回收。
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function exportDownload(kind) {
+  const data = state.export.files;
+  if (!data) return;
+
+  if (kind === "paper") downloadText(`${data.baseName}.md`, data.markdown, "text/markdown", true);
+  else if (kind === "answer")
+    downloadText(`${data.baseName}-答案.md`, data.answerMarkdown, "text/markdown", true);
+  else downloadText(`${data.baseName}.html`, data.html, "text/html", false);
+}
+
+function toggleExportPreview() {
+  const data = state.export.files;
+  const frame = el("export-frame");
+  if (!data) return;
+
+  if (!frame.hidden) {
+    releaseExportFrame();
+    return;
+  }
+
+  state.export.frameUrl = URL.createObjectURL(
+    new Blob([data.html], { type: "text/html;charset=utf-8" }),
+  );
+  frame.src = state.export.frameUrl;
+  frame.hidden = false;
+  el("export-preview").textContent = "收起预览";
+}
+
+async function submitExport() {
+  const message = el("export-msg");
+  message.hidden = true;
+
+  const courseCode = selectedExportCourse();
+  if (!courseCode) {
+    flash(message, "请先选一门课程");
+    message.focus();
+    return;
+  }
+
+  try {
+    const data = await withBusy(el("export-btn"), "组卷中…", () =>
+      api("/api/exam/export", {
+        method: "POST",
+        body: {
+          courseCode,
+          templateKey: el("export-template").value,
+          courseName: el("export-course-name").value,
+          paperCode: el("export-paper-code").value,
+          grade: el("export-grade").value,
+          yearRaw: el("export-year").value,
+          termRaw: el("export-term").value,
+          version: el("export-version").value,
+        },
+      }),
+    );
+    state.export.files = data;
+    renderExportResult(data);
+    flash(message, `已生成 ${data.baseName}，点下面的按钮下载。`, "ok");
+  } catch (error) {
+    state.export.files = null;
+    el("export-result").hidden = true;
+    flash(message, error.message);
+    message.focus();
+  }
+}
+
+async function openExport(options = {}) {
+  const message = el("export-msg");
+
+  try {
+    await loadExportOptions();
+    message.hidden = true;
+  } catch (error) {
+    flash(message, `读取试卷模板失败：${error.message}`);
+  }
+
+  show("export-view", options);
+}
+
 async function loadMe() {
   try {
     const me = await api("/api/me");
@@ -589,7 +873,20 @@ async function enterApp() {
   el("logout-btn").hidden = open;
 
   await loadUploadRules();
+  setupExportEntry();
   await restoreFromUrl();
+}
+
+// 导出入口只在「至少有一门课能出卷」时出现：学员没开通任何带模板的题库时，
+// 点进去是个填不动的表单，不如干脆没有这个按钮。
+function setupExportEntry() {
+  loadExportOptions()
+    .then((options) => {
+      el("open-export").hidden = !(options.courses || []).length;
+    })
+    .catch(() => {
+      el("open-export").hidden = true;
+    });
 }
 
 // 首屏与浏览器前进/后退都走这里：按 URL 还原视图，刷新不再掉回登录页。
@@ -601,6 +898,24 @@ async function restoreFromUrl() {
 
   if (Number.isInteger(count) && count > 0) state.count = count;
   if (type && TYPE_LABELS[type]) state.type = type;
+
+  if (view === "export") {
+    await openExport({ fromHistory: true });
+    // 深链回来的：把之前选的课程勾回去。取值先跟候选清单比一遍再拼选择器，
+    // 不让 URL 里的任意字符串直接进 querySelector。
+    const wanted = params.get("course");
+    if (state.export.options && wanted) {
+      const allowed = (state.export.options.courses || []).some((item) => item.id === wanted);
+      const input = (
+        allowed ? document.querySelector(`input[name="export-course"][value="${wanted}"]`) : null
+      )       ;
+      if (input) {
+        input.checked = true;
+        syncExportTemplates();
+      }
+    }
+    return;
+  }
 
   const courseId = params.get("course");
   const topicKey = params.get("topic");
@@ -748,6 +1063,26 @@ el("fill-input").addEventListener("keydown", (event) => {
   if (event.key === "Enter") submitAnswer(el("fill-input").value, null);
 });
 
+el("open-export").addEventListener("click", () => {
+  if (!confirmLeaveRules()) return;
+  openExport();
+});
+
+el("export-back").addEventListener("click", () => {
+  releaseExportFrame();
+  openCourses();
+});
+
+el("export-btn").addEventListener("click", submitExport);
+el("export-template").addEventListener("change", fillExportFields);
+["export-grade", "export-year", "export-term", "export-version"].forEach((id) => {
+  el(id).addEventListener("change", syncUrl);
+});
+el("dl-paper").addEventListener("click", () => exportDownload("paper"));
+el("dl-answer").addEventListener("click", () => exportDownload("answer"));
+el("dl-html").addEventListener("click", () => exportDownload("html"));
+el("export-preview").addEventListener("click", toggleExportPreview);
+
 window.addEventListener("popstate", async () => {
   if (!state.user) return;
 
@@ -761,6 +1096,9 @@ window.addEventListener("popstate", async () => {
     history.pushState({ view: state.view }, "", buildUrl(state.view));
     return;
   }
+
+  // 离开导出页时回收预览的 blob 地址，不然每次来回都留一个没人引用的 URL。
+  if (state.view === "export-view") releaseExportFrame();
 
   await restoreFromUrl();
 });

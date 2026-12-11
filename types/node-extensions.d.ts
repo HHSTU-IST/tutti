@@ -22,4 +22,6 @@ interface HTMLElement {
   accept?: string;
   files?: FileList | null;
   disabled?: boolean;
+  // 试卷预览用的是 iframe，el() 拿到的是 HTMLElement，只有 src 这一个字段要补。
+  src?: string;
 }

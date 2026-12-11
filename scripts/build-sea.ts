@@ -5,7 +5,7 @@
 //
 // 产物：
 //   <out>/app.cjs            依赖图合并后的单一 CJS 脚本（SEA 的 main）
-//   <out>/assets/...         打进快照的只读资产（前端三件套 + 题库 JSON + 课程清单 + 构建信息）
+//   <out>/assets/...         打进快照的只读资产（前端三件套 + 题库 JSON + 课程清单 + 出卷模板 + 构建信息）
 //   <out>/sea-config.json    给 node --experimental-sea-config 用
 //   <out>/sea-prep.blob      SEA 准备块
 //   dist/tutti-<版本>-<平台>-<架构>[.exe]   成品（--bundle-only 时不产出）
@@ -341,6 +341,16 @@ function writeAssets(courseIds) {
     "utf8",
   );
   assets["data/course-ids.json"] = path.join(ASSET_DIR, "data", "course-ids.json");
+
+  // 出卷链路的两份配置：exe 里没有 templates/ 目录可读，scripts/generate-exam.ts
+  // 用完全相同的 key 走 packaged.readAssetString，改一边必须改另一边。
+  ["templates/exam-template.md", "templates/examif.json"].forEach((key) => {
+    const source = path.join(ROOT, key);
+    if (!fs.existsSync(source)) {
+      throw new Error(`缺少出卷资产 ${key}，单文件版将无法导出试卷。`);
+    }
+    addAsset(key, source);
+  });
 
   const info = {
     version: pkg.version || "0.0.0",

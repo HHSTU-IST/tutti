@@ -138,7 +138,7 @@ module.exports = {
 2. 在 `services/registry.ts` 的 `AGENT_REGISTRY` 里登记 `{ id, bank }`（只需这两项）；
 3. 在 `data/access.ts` 里加该课程的本地测试开关（生产不受它影响，开通由后台 `agents` 决定）；
 4. 跑 `node --test`：注册表对齐、专题与题量校验都在 `scripts/topic-bank.test.ts` 里；
-5. 要出试卷的话，在 `scripts/exam-courses.ts` 的 `COURSES` 里加一行参数，并在 `templates/examif.json` 里补该课程的考试信息。
+5. 要出试卷的话，三处配套：`scripts/exam-courses.ts` 的 `COURSES` 加一行（`fillPerTopic` 与默认文件名）、`templates/examif.json` 补该课程的考试信息与 `layout`、新建入口 `scripts/generate-exam-<id>.ts`（照 `generate-exam-al.ts` 三行抄即可）。`layout` 要把「题量 × 分值」配平到 100 分；题库里缺哪类题就把该类题量写成 `0`，出卷时该大题会整段收缩（详见[试卷生成流水线](#试卷生成流水线)）。网页版「导出试卷」视图自动覆盖这门课，不用再改前端。
 
 ## 网页版实现
 
@@ -213,13 +213,22 @@ GET  /api/uploads           # 自己的上传记录；管理员看全部
 | POST    | `/api/upload`             | 上传作业，按规则校验                                                                                      |
 | GET     | `/api/uploads`            | 上传记录（普通账号只看自己的，管理员看全部）                                                              |
 | DELETE  | `/api/uploads/:id`        | 删除一条上传记录：本人或管理员；越权 403、不存在 404，删除时同时清掉盘上的文件                            |
+| GET     | `/api/exam/options`       | 导出试卷的候选：可导出的课程、`examif.json` 里的模板、年级、卷别；**只列该账号已开通的题库**              |
+| POST    | `/api/exam/export`        | 按模板组卷，返回 `{ baseName, markdown, answerMarkdown, html, counts, totalScore, warnings, spec }`；未开通 403，参数非法 400，**不落服务端盘** |
+
+导出试卷这条链路的实现要点（`web/lib/exam-export.ts`）：
+
+- **题量与分值只认模板**：请求体里的 `layout` / `singleCount` 一律忽略，否则任何人都能要一份几千题的卷子把进程拖死；要改题量请改 `templates/examif.json`。
+- **卷面文本先清洗再入卷**：`courseName` / `paperCode` / `targetMajor` 来自输入框，会被剥掉控制字符、Markdown 结构记号与 `{{占位符}}` 并限长；下载文件名由服务端用「课程码-学年-学期-卷别」拼，用户输入进不了文件名。
+- **打印 HTML 自包含**：内联样式 + 常见 LaTeX 命令降级，不请求任何外部资源，机房断网也能打印与另存 PDF。纸张按 [设计文档](./design.md#word-导出格式) 的 B5 与页边距（上下 1 inch、右 2.5 cm、左 3.5 cm）来，直接打印和 pandoc 出的 Word 版分页感受一致。
+- **模板必须与课程自洽**：`templateKey` 属于哪门课由 `examif.json` 的 `courseCode` 决定，对不上直接 400（防「抬头写机器学习、文件名却是 cv」）。不传 `templateKey` 时只有「该课程恰好一份模板」才自动选定，多份模板必须显式选——按 `Object.keys` 顺序替用户挑，选错的年份和卷别很难被发现。
 
 ### 已知限制
 
 - **上传跨端不互通**：网页版的作业在 `${TUTTI_DATA_DIR}/uploads/`，小程序的在微信云存储 + `homework_uploads` 集合，两边各自查看、各自删除（网页版走 `DELETE /api/uploads/:id`，小程序在页面上删），管理员看不到另一边。
 - **上传规则不跨端同步**：网页端的规则存在服务端，小程序读不到，用的是 `services/upload-rules.ts` 里的内嵌副本——改一边不影响另一边（一致性靠 `scripts/miniprogram-homework.test.ts` 兜着）。
 - **题型仅单/判/填**：判题引擎只覆盖这三种，新增题型需同时改 `services/quiz-engine.ts`、`web/lib/engine.ts` 与 `web/lib/banks.ts`（可抽取的 `TYPES` 在那里）。
-- **前端视图状态写进 URL**：`?view=course|topics|quiz|summary&course=<id>&topic=<key>&count=<n>&type=<t>`，由 `web/public/app.ts` 的 `show()` / `restoreFromUrl()` 维护（编译产物 `app.js` 由 `npm run build` 生成）；改视图切换逻辑时要同步这两处。
+- **前端视图状态写进 URL**：`?view=course|topics|quiz|summary|export&course=<id>&topic=<key>&count=<n>&type=<t>`，由 `web/public/app.ts` 的 `show()` / `restoreFromUrl()` 维护（编译产物 `app.js` 由 `npm run build` 生成）；改视图切换逻辑时要同步这两处。导出页只把「选了哪门课」写进 URL，卷面文本不进地址栏。
 - **备份**：定期备份 `data/accounts.json`（账号与课程权限）与整个 `TUTTI_DATA_DIR`（会话、上传规则、作业文件）。
 
 ### 账号管理
@@ -348,11 +357,13 @@ const access: Record<string, boolean> = {
 
 ```bash
 node --test                                   # 全部用例：小程序自检、接口、安全、运行数据、前端静态一致性
-node scripts/web-deploy-check.ts             # 网页版启动前自检（账号表、默认密码、会话落盘、数据目录）
+node scripts/web-deploy-check.ts             # 网页版启动前自检（账号表、默认密码、会话落盘、数据目录、试卷导出可用）
 node scripts/miniprogram-release-check.ts    # 小程序发布前自检
 ```
 
 网页端测试会临时起服务，并把会话、上传规则、作业文件全部指向临时目录（`TUTTI_DATA_DIR`、`TUTTI_ACCOUNTS_PATH`），不读写仓库里的真实数据，多个测试文件并行也不会互踩。`scripts/web-public.test.ts` 还会检查前端静态资源的一致性（app.js 引用的 id 是否都存在、有没有 `alert()`、CSS 反模式等）。
+
+出卷链路的回归在 `scripts/web-exam-export.test.ts`，四件事各钉一条：**缺题收缩**（al/py 没有计算题时段落与题号必须连续、五段齐全时输出逐字符不变）、**输入清洗**（脚本标签 / `{{占位符}}` / 反引号进不了卷面，文件名只由服务端拼）、**权限与题量**（学员只能出已开通的题库，请求里塞 `singleCount` 不改变出卷规模）、**资产态**（把 `templates/` 与题库快照成资产后仍能出卷——这条正是 exe 与源码态的分界）。
 
 小程序侧的用例在 `scripts/miniprogram-quiz.test.ts`：组卷队列（`buildPracticeQueue` 的范围、题量、缺口、题目结构）与错题去重都直接加载 `services/quiz-engine.ts` 断言；另外两条静态检查守的是「改了 `data` 字段名忘了改 wxml」这类只在真机上暴露的错误——`pages/*/*.wxml` 里的每个 `bindtap` 都要在页面 `.ts` 里有同名方法，每个 `{{变量}}` 都要在页面 `data` 里声明。
 
@@ -402,6 +413,8 @@ node scripts/miniprogram-release-check.ts    # 小程序发布前自检
 # 按 templates/examif.json 里该课程的配置，生成 A、B 两卷（正文 + 答案），并触发 docx 导出
 node scripts/generate-exam-ml.ts
 node scripts/generate-exam-cv.ts
+node scripts/generate-exam-al.ts
+node scripts/generate-exam-py.ts
 
 # 显式指定 examif.json 里的配置 key
 node scripts/generate-exam-ml.ts machine-learning
@@ -414,5 +427,13 @@ docx 导出有两个前提，少一个就只在 Word 那一步失败（Markdown 
 
 1. `pandoc` 在 PATH 里。
 2. 已执行 `npm install` 装好构建期依赖 `@xmldom/xmldom` 与 `jszip`。
+
+### 网页端 / 单文件版导出（不要 pandoc）
+
+上面这条 CLI 是「装好工具链的人」用的。教师端的日常路径在网页版的**导出试卷**视图里（`web/lib/exam-export.ts` + `POST /api/exam/export`），产物是试卷 `.md`、答案 `.md` 与自包含打印 `.html` 三份，**不产出 docx**：`makePaper()` 本身是纯内存计算，而 Markdown 美化（rumdl）与 Word（pandoc）都是外部程序，单文件 exe 里带不动。
+
+两条链路共用 `makePaper()`，因此收缩规则只有一份实现：某类题抽空时该大题整段消失，题号与大题中文序号按**实际题数**重排，卷面分值同样按实际题数累计（回归里钉住了「五段齐全时输出逐字符不变」，见 `scripts/web-exam-export.test.ts`）。
+
+`templates/examif.json` 现在登记四门课（`machine-learning` / `computer-vision` / `data-structures` / `python-programming`），后两条的 `layout` 是按各自题库容量配出来的 100 分卷：al 无计算题与简答题 → 20×2 + 10×2 + 10×4；py 无计算题 → 20×2 + 10×2 + 10×3 + 2×5。`paperCode` 先写成 `待填写`，由教师在导出页填真实代码（exe 里的 `examif.json` 是打包时的只读快照，改文件必须重新出包）。
 
 排版细节与格式要求见 [design.md](./design.md)。
