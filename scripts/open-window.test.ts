@@ -6,7 +6,6 @@
 //   2. 任何失败都不许影响服务启动——用户机器上可能只有 Firefox，也可能一个 Chromium 系都没有。
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("path");
 
 const {
   DEFAULT_WINDOW_SIZE,
@@ -21,6 +20,11 @@ const {
 
 const URL = "http://127.0.0.1:3000";
 const NOTHING_EXISTS = () => false;
+
+// 断言里不许用 path.basename / path.isAbsolute：它们在 Linux 上不认反斜杠，
+// 会把 `C:\a\msedge.exe` 当成一个「相对路径的文件名」，而这条测试三个平台都要跑。
+const baseOf = (target: string) => target.split(/[\\/]/).pop();
+const isWinAbsolute = (target: string) => /^[A-Za-z]:\\/.test(target);
 
 function fakeSpawn(records: any = { calls: [] }) {
   return (bin, args, options) => {
@@ -95,12 +99,23 @@ test("宿主查找只认已知安装位置，查不到就返回 null", () => {
   const candidates = appHostCandidates("win32", winEnv);
   assert.ok(candidates.length >= 4, "Windows 应同时覆盖 Edge 与 Chrome 的三个常见安装根");
   candidates.forEach((candidate) =>
-    assert.ok(path.isAbsolute(candidate), `候选必须是绝对路径: ${candidate}`),
+    assert.ok(isWinAbsolute(candidate), `候选必须是带盘符的绝对路径: ${candidate}`),
   );
 
   const edge = candidates.find((candidate) => candidate.endsWith("msedge.exe"));
   const chrome = candidates.find((candidate) => candidate.endsWith("chrome.exe"));
   assert.ok(edge && chrome);
+
+  // 拿不到某个安装根目录（服务在系统账户下跑就没有 LOCALAPPDATA）时必须整条不产出，
+  // 而不是拼出 `360se6\Application\360se.exe` 这种相对路径去当前工作目录找浏览器。
+  // 这条正是 CI 第一次红的时候暴露出来的。
+  appHostCandidates("win32", {}).forEach((candidate) =>
+    assert.ok(isWinAbsolute(candidate), `缺环境变量时也必须绝对路径: ${candidate}`),
+  );
+  assert.ok(
+    appHostCandidates("win32", {}).length >= 4,
+    "Program Files 的默认值要顶上，不能只剩几条",
+  );
   // 两个都在时优先 Edge：Win10/11 自带，命中率高于 Chrome。
   assert.equal(
     findAppHost({ platform: "win32", env: winEnv, existsSync: (p) => p === edge || p === chrome }),
@@ -253,7 +268,7 @@ test("Windows 候选覆盖国产 Chromium 壳，且 Edge 排最前", () => {
     APPDATA: "C:\\U\\AppData\\Roaming",
     ProgramFiles: "C:\\Program Files",
   };
-  const candidates = appHostCandidates("win32", env).map((p) => path.basename(p));
+  const candidates = appHostCandidates("win32", env).map(baseOf);
 
   // 学员机器上这些的出现率明显高于原版 Chrome，漏一条就等于那台机器只能退回普通浏览器窗口。
   [

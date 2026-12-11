@@ -10,7 +10,6 @@
 // 一条铁律：这一层的任何失败都**不许影响服务启动**。用户机器上可能只有 Firefox、
 // 也可能干脆没装 Chrome；起不来窗口至少还能自己复制网址访问。
 const fs = require("fs");
-const path = require("path");
 const childProcess = require("child_process");
 
 const { RUNNING_AS_EXECUTABLE } = require("./packaged.ts");
@@ -20,6 +19,21 @@ const DEFAULT_WINDOW_SIZE = "1240x860";
 
 const TRUTHY = new Set(["1", "true", "yes", "on"]);
 const FALSY = new Set(["0", "false", "no", "off", ""]);
+
+// Windows 路径必须显式用反斜杠拼：`path.join` 的分隔符取决于**当前进程**的平台，
+// 在 Linux 上会拼出 `C:\Program Files/Microsoft/Edge/...` 这种两边都不是的串——
+// 既查不到真文件，也会让跨平台注入的测试断言失效（CI 就是这么红的）。
+// 根目录取不到（例如服务在系统账户下跑，没有 LOCALAPPDATA）时直接不产出候选，
+// 否则拼出 `360se6\Application\360se.exe` 这种相对路径会去当前工作目录找浏览器。
+function winJoin(root: string, ...parts: string[]) {
+  return root ? [root].concat(parts).join("\\") : null;
+}
+
+// 取文件名同理不能直接用 path.basename：POSIX 下它不认反斜杠，
+// 会把整条 `C:\...\msedge.exe` 当文件名打给用户。
+function baseName(target: string) {
+  return String(target).split(/[\\/]/).pop() || String(target);
+}
 
 // 各平台「能当 app 宿主」的可执行文件位置。只列绝对路径，不做 PATH 查找：
 // 分发给别人用的机器上 `chrome` 通常不在 PATH 里，但一定在这些安装位置。
@@ -35,23 +49,22 @@ function appHostCandidates(platform: string, env: any) {
 
   if (platform === "win32") {
     return [
-      path.join(programFilesW64, "Microsoft", "Edge", "Application", "msedge.exe"),
-      path.join(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
-      localAppData && path.join(localAppData, "Microsoft", "Edge", "Application", "msedge.exe"),
-      path.join(programFilesW64, "Google", "Chrome", "Application", "chrome.exe"),
-      path.join(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
-      localAppData && path.join(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
-      path.join(programFilesW64, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
-      path.join(programFilesW64, "Chrome", "Application", "chrome.exe"),
-      localAppData && path.join(localAppData, "CentBrowser", "Application", "chrome.exe"),
-      localAppData &&
-        path.join(localAppData, "360ChromeX", "Chrome", "Application", "360ChromeX.exe"),
-      roaming && path.join(roaming, "360se6", "Application", "360se.exe"),
-      path.join(programFiles, "360", "360se6", "Application", "360se.exe"),
-      path.join(programFiles, "Tencent", "QQBrowser", "QQBrowser.exe"),
-      roaming && path.join(roaming, "SogouExplorer", "SogouExplorer", "SogouExplorer.exe"),
-      localAppData && path.join(localAppData, "Programs", "Opera", "opera.exe"),
-      localAppData && path.join(localAppData, "Vivaldi", "Application", "vivaldi.exe"),
+      winJoin(programFilesW64, "Microsoft", "Edge", "Application", "msedge.exe"),
+      winJoin(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+      winJoin(localAppData, "Microsoft", "Edge", "Application", "msedge.exe"),
+      winJoin(programFilesW64, "Google", "Chrome", "Application", "chrome.exe"),
+      winJoin(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
+      winJoin(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
+      winJoin(programFilesW64, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+      winJoin(programFiles, "Chrome", "Application", "chrome.exe"),
+      winJoin(localAppData, "CentBrowser", "Application", "chrome.exe"),
+      winJoin(localAppData, "360ChromeX", "Chrome", "Application", "360ChromeX.exe"),
+      winJoin(roaming, "360se6", "Application", "360se.exe"),
+      winJoin(programFiles, "360", "360se6", "Application", "360se.exe"),
+      winJoin(programFiles, "Tencent", "QQBrowser", "QQBrowser.exe"),
+      winJoin(roaming, "SogouExplorer", "SogouExplorer", "SogouExplorer.exe"),
+      winJoin(localAppData, "Programs", "Opera", "opera.exe"),
+      winJoin(localAppData, "Vivaldi", "Application", "vivaldi.exe"),
     ].filter(Boolean);
   }
 
@@ -196,7 +209,7 @@ function openLocalUi(url: string, deps: any = {}) {
       child.on("error", () => {});
       if (typeof child.unref === "function") child.unref();
     }
-    return { ok: true, mode: plan.mode, detail: path.basename(plan.bin) };
+    return { ok: true, mode: plan.mode, detail: baseName(plan.bin) };
   } catch (error: any) {
     // Node 18.20+ 出于安全修复拒绝直接 spawn .bat/.cmd（EINVAL），所以把 TUTTI_BROWSER_PATH
     // 指到包装脚本只会得到这条错误——提前说清根因，免得现场怀疑是安全软件拦的。
