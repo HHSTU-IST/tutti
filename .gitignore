@@ -19,6 +19,9 @@
 # outputs/ 整个目录都是 generate-exam 的运行产物（A/B 试卷 + Ak/Bk 答案卷），不入库；
 # 只保留 .gitkeep 占位，generate-exam.cjs 会直接往 outputs/ 写文件但不会自建目录。
 outputs/*.docx
+# 样卷同样不入库：出卷是随机的，仓库里存快照只会让人误以为是「标准卷」。
+# 早期把 12 份 ml/cv 样卷提交进过仓库，已随本次改动解除跟踪（下面这条规则补齐才不会再混进来）。
+outputs/*.md
 !outputs/.gitkeep
 
 # Node

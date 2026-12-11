@@ -1559,6 +1559,14 @@ async function main() {
   EXPORT_CONFIG = loadExportConfig();
   LATEX_REPLACEMENTS = loadLatexReplacements();
   const { inputMd, outputDocx } = parseArgs(process.argv.slice(2));
+  // outputs/ 是运行产物目录、不入库，新克隆下来是空的。不先查一下的话，只甩一句
+  // `Missing input: ...` 的英文栈，容易被当成脚本坏了；这里直接给出生成命令。
+  if (!fs.existsSync(inputMd)) {
+    throw new Error(
+      `找不到要转换的试卷 Markdown：${path.relative(ROOT, inputMd) || inputMd}\n` +
+        "outputs/ 里的样卷不入库，先跑一次出卷（如 node scripts/generate-exam-ml.ts），或显式传入已有文件的路径。",
+    );
+  }
   await generateDocx(inputMd, outputDocx);
   process.stdout.write(`${outputDocx}\n`);
 }
