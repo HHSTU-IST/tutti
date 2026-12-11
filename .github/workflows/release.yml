@@ -29,7 +29,10 @@ jobs:
             label: windows-x64
           - os: ubuntu-22.04
             label: linux-x64
-          - os: macos-14
+          # macOS 的 arm64 镜像：GitHub 已下线 macos-14（dispatch 实测报
+          # "The configuration 'macos-14-arm64-us-default' is not supported"），固定用 macos-15
+          # 而不是 macos-latest，免得哪天 latest 漂了、同一个 tag 重跑出不同的 Node/系统。
+          - os: macos-15
             label: darwin-arm64
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +49,22 @@ jobs:
       # scripts/build-sea.ts 缺 web/public/app.js 会直接失败（前端产物是打进快照的资产）。
       - name: Build browser artifacts
         run: npm run build
+
+      # scripts/generate-exam-ml.test.ts 会真跑一次 pandoc 出 docx 再断产物，缺了就判失败
+      # （它不接受「环境里没有就悄悄跳过」），所以三个 runner 都得装——与 ci.yml 同一口径。
+      - name: Install pandoc
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y pandoc ;;
+            macOS) brew install pandoc ;;
+            Windows)
+              choco install pandoc -y --no-progress
+              echo "C:/Program Files/Pandoc" >> "$GITHUB_PATH"
+              ;;
+          esac
+          pandoc --version | head -1
 
       - name: Typecheck
         run: npm run typecheck
