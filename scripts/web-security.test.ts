@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -24,6 +25,7 @@ fs.writeFileSync(
     users: [
       makeUser("admin", "admin-pwd", "admin", []),
       makeUser("student", "student-pwd", "user", ["py"]),
+      makeUser("revoked", "revoked-pwd", "user", ["py"]),
       makeUser("ratelimit", "ratelimit-pwd", "user", ["py"]),
       // 口令在 git 历史里公开过的那个值：登录必须被拒绝（见 P0-3）。
       makeUser("legacy", "admin2026", "user", ["py"]),
@@ -31,7 +33,7 @@ fs.writeFileSync(
   }),
 );
 
-const { startServer } = require("../web/server.ts");
+const { startServer, readJsonBody } = require("../web/server.ts");
 const { loadTopicBank } = require("./load-topic-bank.ts");
 
 let baseUrl = "";
@@ -65,6 +67,59 @@ async function login(username, password) {
   cookie = "";
   return call("/api/login", { method: "POST", body: { username, password } });
 }
+
+test("请求体按字节收齐：中文跨 TCP 分片不损坏", async () => {
+  const payload = JSON.stringify({ fileName: "2023010101_张三_py.pdf", contentBase64: "eHl6" });
+  const body = Buffer.from(payload, "utf8");
+  // 切在「张」的第一个字节之后：旧实现在这里会把半个 UTF-8 序列解码成 U+FFFD。
+  const splitAt = body.indexOf(Buffer.from("张")) + 1;
+  assert.ok(splitAt > 0, "测试载荷里应能定位到中文字符");
+
+  const req: any = new EventEmitter();
+  req.socket = { setTimeout() {}, on() {}, removeListener() {} };
+  const pending = readJsonBody(req, 1024 * 1024);
+  req.emit("data", body.subarray(0, splitAt));
+  req.emit("data", body.subarray(splitAt));
+  req.emit("end");
+
+  const parsed = await pending;
+  assert.equal(parsed.fileName, "2023010101_张三_py.pdf");
+});
+
+test("收课后进行中的练习不能继续判题，也不再吐答案", async () => {
+  const originalAccounts = fs.readFileSync(accountsPath, "utf8");
+  try {
+    await login("revoked", "revoked-pwd");
+    const quiz = await call("/api/quiz", {
+      method: "POST",
+      body: { courseId: "py", topicKey: "var", count: 1, types: ["single"] },
+    });
+    assert.equal(quiz.status, 200, "收课前应能组卷");
+
+    const accounts = JSON.parse(originalAccounts);
+    accounts.users.find((user: any) => user.username === "revoked").courses = [];
+    fs.writeFileSync(accountsPath, JSON.stringify(accounts));
+
+    const me = await call("/api/me");
+    assert.deepEqual(me.data.unlocked, [], "账号表改完后当前会话应立即失去课程");
+
+    const reopened = await call("/api/quiz", {
+      method: "POST",
+      body: { courseId: "py", topicKey: "var", count: 1, types: ["single"] },
+    });
+    assert.equal(reopened.status, 403, "收课后新组卷应被拒绝");
+
+    const checked = await call("/api/quiz/check", {
+      method: "POST",
+      body: { index: 0, value: "A" },
+    });
+    assert.equal(checked.status, 403, "旧练习也不能继续判题");
+    assert.equal(checked.data.correctText, undefined, "不得泄漏正确答案");
+    assert.equal(checked.data.explain, undefined, "不得泄漏解析");
+  } finally {
+    fs.writeFileSync(accountsPath, originalAccounts);
+  }
+});
 
 // startServer 现在认 0 为"系统分配临时端口"（不再被 || 落回 3000），
 // 因此直接绑临时端口、再从 server.address().port 读回真实端口，多个测试文件并行也不会撞端口。

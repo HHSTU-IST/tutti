@@ -143,6 +143,7 @@ fs.writeFileSync(
     users: [
       makeUser("victim", "right-pwd", "user", ["py"]),
       makeUser("spoof", "right-pwd", "user", ["py"]),
+      makeUser("burst", "right-pwd", "user", ["py"]),
     ],
   }),
 );
@@ -201,4 +202,21 @@ test("伪造 x-forwarded-for 换不来新的限流窗口（默认不采信代理
 
   const correctForged = await login("spoof", "right-pwd", { "x-forwarded-for": "203.0.113.99" });
   assert.equal(correctForged.status, 429, "锁定期内用另一个伪造 IP 也进不来");
+});
+
+test("并发错误登录不能绕过失败次数限流", async () => {
+  // 10 条请求同时打进来：旧实现里它们会一起通过 check()，等 PBKDF2 验完才记账，全部拿到 401。
+  const results = await Promise.all(
+    Array.from({ length: 10 }, () => login("burst", "wrong")),
+  );
+  assert.equal(
+    results.filter((result) => result.status === 401).length,
+    5,
+    "只有前 5 次应进入验密流程",
+  );
+  assert.equal(
+    results.filter((result) => result.status === 429).length,
+    5,
+    "后 5 次必须在验密前就被限流挡下",
+  );
 });

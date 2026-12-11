@@ -117,10 +117,13 @@ const KEEP_ALIVE_TIMEOUT_MS = positiveNumber(process.env.TUTTI_KEEP_ALIVE_TIMEOU
 
 function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
-    let raw = "";
+    // 按字节收集，不在 data 事件里解码：一个中文字符的 UTF-8 字节可能跨两个 TCP 分片，
+    // 边收边拼成字符串会把半个多字节序列替换成 U+FFFD，文件名就永久坏了。
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
     let settled = false;
 
-    // 单一 settle 出口：清 idle 计时、卸 listener、把 raw 释放给 GC。
+    // 单一 settle 出口：清 idle 计时、卸 listener、把已收字节释放给 GC。
     // 修复前只监听 data/end/error，攻击者 POST /api/upload 发个头就静默挂起，
     // promise 永远 settle 不了，.finally(uploadGate.release) 不跑，闸门槽位被 8 条这种连接占死。
     const finish = (ok, value) => {
@@ -132,7 +135,7 @@ function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
           req.socket.setTimeout(0);
         } catch {}
       }
-      raw = "";
+      chunks.length = 0;
       if (ok) resolve(value);
       else reject(value);
     };
@@ -151,8 +154,10 @@ function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
 
     req.on("data", (chunk) => {
       if (settled) return;
-      raw += chunk;
-      if (raw.length > limitBytes) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      chunks.push(buffer);
+      totalBytes += buffer.length;
+      if (totalBytes > limitBytes) {
         const error = new Error("请求体过大");
         error.code = "PAYLOAD_TOO_LARGE";
         // 这里不 destroy：过早拆连接会让客户端只看到 ECONNRESET，收不到带根因的响应。
@@ -162,9 +167,9 @@ function readJsonBody(req, limitBytes = MAX_BODY_BYTES) {
 
     req.on("end", () => {
       if (settled) return;
-      if (!raw) return finish(true, {});
+      if (totalBytes === 0) return finish(true, {});
       try {
-        const parsed = JSON.parse(raw);
+        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         finish(true, parsed);
       } catch {
         finish(false, new Error("请求体不是合法 JSON"));
@@ -251,6 +256,8 @@ async function handleLogin(req, res, body) {
         gate.scope === "ip" ? "该来源短时间登录失败过多，请稍后再试" : "尝试次数过多，请稍后再试",
     });
   }
+  // 先记账再 await：PBKDF2 是异步的，若等验完再记失败，并发请求会一起通过上面的检查。
+  loginThrottle.recordAttempt(ip, username);
 
   const user = auth.findUser(username);
   let passwordOk = false;
@@ -265,12 +272,13 @@ async function handleLogin(req, res, body) {
   }
 
   if (!user || !passwordOk) {
-    loginThrottle.recordFailure(ip, username);
+    // attempt 在上面对 check() 之后已经记过，失败就让它留在计数里。
     return sendJson(res, 401, { error: "用户名或密码错误" });
   }
 
   // 口令曾随 data/accounts.json 提交进 git 历史（已被还原成明文），验对也不能发会话：先轮换再用。
   if (!auth.ALLOW_LEAKED_PASSWORDS && (await auth.isLeakedPasswordAsync(user))) {
+    loginThrottle.recordSuccess(ip, username); // 密码是对的，只是被策略拦下，不该算失败
     auth.revokeSessionsForUsernames([user.username]);
     return sendJson(res, 403, {
       error:
@@ -390,6 +398,13 @@ function handleQuiz(session, body) {
 function handleCheck(session, body) {
   const quiz = auth.getSessionQuiz(session.token);
   if (!quiz) return { status: 400, payload: { error: "当前没有进行中的练习" } };
+
+  // 建练习时验过权限不够：账号可能在练习途中被收课。这里按实时权限再验一次，
+  // 顺手丢掉旧练习，避免继续吐出正确答案与解析。
+  if (!canAccess(session, quiz.courseId)) {
+    auth.setSessionQuiz(session.token, null);
+    return { status: 403, payload: { error: "该课程尚未开通" } };
+  }
 
   // 序号必须是落在题目范围内的整数：Number() 会把 "1e0"/"1.5"/"" 解析成可用的数，
   // 空串甚至会命中 items[0]。显式校验避免语义歧义与越界探测。
@@ -939,6 +954,7 @@ module.exports = {
   boot,
   reportBootFailure,
   startServer,
+  readJsonBody,
   deploymentWarnings,
   describeListenError,
   readPackagedInfo,

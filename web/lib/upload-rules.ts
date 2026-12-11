@@ -379,7 +379,8 @@ async function saveUpload({ courseId, username, fileName, sizeBytes, content }) 
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
   const storedName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${check.safeName}`;
-  fs.writeFileSync(path.join(UPLOADS_DIR, storedName), content);
+  const finalPath = path.join(UPLOADS_DIR, storedName);
+  const tempPath = `${finalPath}.tmp`;
 
   const record = {
     id: storedName,
@@ -391,12 +392,25 @@ async function saveUpload({ courseId, username, fileName, sizeBytes, content }) 
     uploadedAt: new Date().toISOString(),
   };
 
-  // 读-改-写整段进锁：否则两条并发上传会各自读到同一份旧索引、后写的覆盖先写的。
-  await withIndexLock(() => {
-    const records = readIndex();
-    records.push(record);
-    writeIndexAtomic(records);
-  });
+  // 先写临时文件：大文件落盘不必占着索引锁，上传之间仍能并发。
+  // 改名与索引读-改-写才进锁：只有三步都成功，文件才算真正入库。
+  let committedToFinalName = false;
+  try {
+    fs.writeFileSync(tempPath, content);
+    await withIndexLock(() => {
+      fs.renameSync(tempPath, finalPath);
+      committedToFinalName = true;
+      const records = readIndex();
+      records.push(record);
+      writeIndexAtomic(records);
+    });
+  } catch (error) {
+    // 锁超时、改名失败、索引写失败都不能留下无主文件：倒回到出错前的那一份。
+    try {
+      fs.rmSync(committedToFinalName ? finalPath : tempPath, { force: true });
+    } catch {}
+    throw error;
+  }
 
   return record;
 }

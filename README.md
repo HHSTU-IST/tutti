@@ -74,7 +74,7 @@ tutti 是可扩展的刷题助手，提供**网页版**和**微信小程序**两
 
 两条发布通道共用 `data/topic-*.ts` 这一份题库，可只上一边，也可两边都上。
 
-> **运行环境**：Node ≥ 22.6.0（`22.6.0` 起内置 TS 类型剥离）。全部源码均为 TypeScript：Node 侧直接运行 `.ts`，无需构建；浏览器前端与微信云函数的 `.js` 产物由 `npm run build` 从 `.ts` 源码生成。组卷 Word 导出额外需要 `pandoc`；先 `npm install` 装好 `@xmldom/xmldom`、`jszip`、`typescript`、`@types/node`。小程序端由微信开发者工具编译，不受 Node 版本限制。
+> **运行环境**：Node ≥ 22.6.0（`22.6.0` 起内置 TS 类型剥离）。全部源码均为 TypeScript：Node 侧直接运行 `.ts`，无需构建；浏览器前端与微信云函数的 `.js` 产物由 `npm run build` 从 `.ts` 源码生成。CLI 出卷的 Markdown 排版需要 `rumdl`（可用 `RUMDL` 环境变量指定路径），Word 导出还需要 `pandoc`；先 `npm install` 装好 `@xmldom/xmldom`、`jszip`、`typescript`、`@types/node`。网页端出卷不走这两个外部程序。小程序端由微信开发者工具编译，不受 Node 版本限制。
 
 | 通道       | 入口       | 登录方式                              | 运行形态               |
 | ---------- | ---------- | ------------------------------------- | ---------------------- |

@@ -90,7 +90,7 @@ function createLoginThrottle(options: any = {}) {
     return { blocked: false, scope: null };
   }
 
-  function recordFailure(ip, username) {
+  function addAttempt(ip, username) {
     const t = now();
 
     const uk = userKey(ip, username);
@@ -101,10 +101,23 @@ function createLoginThrottle(options: any = {}) {
     ipBucket.set(ip, { count: (ipRecord ? ipRecord.count : 0) + 1, lastAttempt: t });
   }
 
-  // 登录成功后清掉该「IP+用户名」的失败计数；IP 兜底是累计不同账号的喷洒信号，
-  // 一次成功不足以证明整台机器安全，所以留着交给时间窗自然过期。
+  function recordFailure(ip, username) {
+    addAttempt(ip, username);
+  }
+
+  // 并发安全的关键：验密是异步的，但计数必须同步落在 await 之前。
+  // 否则 N 个请求会一起通过 check()，等失败计数写下时它们早已全部放行。
+  function recordAttempt(ip, username) {
+    addAttempt(ip, username);
+  }
+
+  // 成功后撤回本次尝试：user 桶清零，ip 桶只减一——先前别的失败仍留在窗口里自然过期。
   function recordSuccess(ip, username) {
     userBucket.delete(userKey(ip, username));
+    const ipRecord = ipBucket.get(ip);
+    if (!ipRecord) return;
+    if (ipRecord.count <= 1) ipBucket.delete(ip);
+    else ipBucket.set(ip, { ...ipRecord, count: ipRecord.count - 1 });
   }
 
   function reset() {
@@ -112,7 +125,7 @@ function createLoginThrottle(options: any = {}) {
     ipBucket.clear();
   }
 
-  return { check, recordFailure, recordSuccess, reset, DEFAULTS };
+  return { check, recordAttempt, recordFailure, recordSuccess, reset, DEFAULTS };
 }
 
 // 触发一次拒绝也消耗 CPU；这里刻意不引入额外定时器，靠请求驱动的 pruneWindow 收敛内存。
