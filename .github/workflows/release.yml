@@ -185,6 +185,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
+          # 这个 job 没有 checkout 步骤，工作目录里根本没有 .git，
+          # gh 不会从仓库推断目标，v1.0.0 首发时实测报
+          # "failed to run git: fatal: not a git repository"。显式指定仓库即可。
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
