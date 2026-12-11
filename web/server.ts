@@ -12,6 +12,7 @@ const { checkNodeVersion } = require("./lib/node-version.ts");
 const { ACCOUNTS_CLI } = require("./lib/cli-hint.ts");
 const { deploymentWarnings } = require("./lib/deployment-warnings.ts");
 const { markBoot, readState } = require("./lib/runtime-state.ts");
+const { loopbackUrl, openLocalUi, resolveOpenChoice } = require("./lib/open-window.ts");
 const packaged = require("./lib/packaged.ts");
 
 // 快照里的静态文件资产前缀：URL `/style.css` → 资产 key `public/style.css`（构建期由
@@ -786,6 +787,19 @@ function startServer(options: any = {}) {
 function boot(options: any = {}) {
   return startServer(options).then((listener) => {
     console.log(`刷题助手网页版已启动: http://localhost:${listener.address().port}`);
+
+    // 桌面窗口：默认只在「单文件二进制 + 终端里运行」时自动开（判定见 resolveOpenChoice；
+    // CI / nohup / 容器里 stdout 是管道，不满足条件，所以不会在 runner 上弹出浏览器）。
+    // 开不起来只多打一行提示，服务照常可用——这一层永远不许成为启动失败的原因。
+    if (resolveOpenChoice(options)) {
+      const opened = openLocalUi(loopbackUrl(options.host ?? HOST, listener.address().port));
+      console.log(
+        opened.ok
+          ? `已打开应用窗口: ${opened.detail}（${opened.mode === "app" ? "独立窗口，无地址栏" : "系统默认浏览器"}）`
+          : `没打开窗口：${opened.detail}。请用浏览器访问 http://localhost:${listener.address().port}`,
+      );
+    }
+
     console.log(
       `课程: ${banks.catalog.map((course) => `${course.id}(${course.questionTotal})`).join("  ")}`,
     );

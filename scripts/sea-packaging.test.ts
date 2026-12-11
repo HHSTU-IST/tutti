@@ -178,6 +178,14 @@ test("app.cjs 独立可跑：version / help / 未知命令", () => {
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /tutti serve \[--port=/);
   assert.match(help.stdout, /tutti accounts/);
+  // 窗口相关的入口要在打包后的帮助里看得见：exe 用户没有仓库文档可查。
+  assert.match(help.stdout, /tutti gui/, "帮助里要写出 gui 子命令");
+  assert.match(help.stdout, /--open/);
+  assert.match(help.stdout, /TUTTI_BROWSER_PATH/);
+
+  // 顺带一条隐性门禁：本文件所有 runBundle 的 stdout 都是管道，若哪天自动开窗口不再受
+  // isTTY 约束，这几条测试会在每台开发机/CI runner 上真弹出浏览器——那时这些断言会先红。
+  assert.equal(help.stdout.includes("已打开应用窗口"), false, "help 不该触发开窗逻辑");
 
   const bogus = runBundle(["frobnicate"]);
   assert.equal(bogus.status, 1, "未知命令必须非 0 退出");

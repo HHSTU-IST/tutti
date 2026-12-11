@@ -121,7 +121,11 @@ jobs:
           # 是 `课程: al(85)  cv(153)  ml(306)  py(162)`，不是逗号清单——上一版断言写错过一次）。
           grep -Eq '课程: al\(85\)[[:space:]]+cv\(153\)[[:space:]]+ml\(306\)[[:space:]]+py\(162\)' serve.log
           grep -Eq '运行形态: 单文件二进制' serve.log
+          # 冒烟的 stdout 是管道，自动开窗口必须判为「不开」——否则 runner 上会真拉起浏览器，
+          # 而服务器部署同样会莫名多出一个浏览器进程。这条断言把 A 档 GUI 的边界钉在 CI 上。
+          ! grep -q '已打开应用窗口' serve.log
           "${BIN}" --help | grep -q 'serve'
+          "${BIN}" --help | grep -q 'gui'
 
       - name: Checksums
         shell: bash

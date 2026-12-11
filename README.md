@@ -135,7 +135,12 @@ npm run build              # 前端产物要先进快照，缺了打包会直接
 node scripts/build-sea.ts  # → dist/tutti-<版本>-<平台>-<架构>[.exe]
 ./dist/tutti-<...> accounts init   # 随机生成 admin/demo 口令，只打印一次
 ./dist/tutti-<...>                 # 起服务，默认 http://localhost:3000
+./dist/tutti-<...> gui             # 起服务并开一个无地址栏的应用窗口（等价 serve --open）
 ```
+
+**桌面窗口**：单文件版在终端里直接运行时会自动开一个应用窗口——优先用已装的 Edge/Chrome/Brave/360/QQ 等 Chromium 内核浏览器起 `--app` 独立窗口，一个都没有就退回系统默认浏览器；开窗口失败**不会**影响服务启动，只多打一行提示。判定条件是「单文件二进制 且 stdout 是终端」，所以 CI、`nohup`、容器部署都不会莫名弹出浏览器。相关开关：`--no-open`、`TUTTI_OPEN=0|1`、`TUTTI_WINDOW_SIZE=1240x860`、`TUTTI_BROWSER_PATH=<浏览器本体路径>`（便携版走这条）、`TUTTI_BROWSER_PROFILE_DIR`（默认复用现有浏览器配置，关掉窗口重开还在登录态）。
+
+没走 Electron/Tauri 的理由是 SEA 的硬限制：快照内 `require()` 读不到磁盘文件，任何原生窗口插件（`.node`）都进不了单文件，要嵌窗口就必须再带一个宿主进程，等于把「一个 exe 交付」推翻。详见 [单文件分发 · 桌面窗口](docs/packaging.md)。
 
 实测：Windows x64 成品 83.4 MB（大头是内嵌的 Node 运行时），构建约 11 秒，题库/静态页/账号 CLI 全在文件里，账号表与作业落在 exe 旁边的 `data/`。
 

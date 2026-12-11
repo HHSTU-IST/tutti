@@ -38,13 +38,39 @@ node scripts/build-sea.ts # 产出 dist/tutti-<版本>-<平台>-<架构>[.exe]
 ## 三、子命令
 
 ```text
-tutti serve [--port=3000] [--host=0.0.0.0]   启动网页版（直接运行 tutti 等价）
+tutti serve [--port=3000] [--host=0.0.0.0] [--open|--no-open]   启动网页版（直接运行 tutti 等价）
+tutti gui                                                       等价于 serve --open，强制开应用窗口
 tutti accounts <init|list|add|courses|passwd|remove> [参数]
 tutti version                                 版本、构建时间、打包用 Node、运行数据目录
 tutti help
 ```
 
-`--port` 同时接受 `--port=8080` 与 `--port 8080` 两种写法：拿到 exe 的人最常漏等号，静默回落到 3000 会被误判成「改了没生效」。
+`--port` 同时接受 `--port=8080` 与 `--port 8080` 两种写法：拿到 exe 的人最常漏等号，静默回落到 3000 会被误判成「改了没生效」。`--open` / `--no-open` 是开关，**不吃后面的值**（`--open 8151` 里的 `8151` 不会被当成它的参数）。
+
+### 桌面窗口（GUI）
+
+做法是**让系统里已有的 Chromium 内核浏览器充当窗口宿主**：`msedge.exe --app=http://127.0.0.1:PORT --window-size=1240,860` 开出来的是没有地址栏、没有标签页的独立窗口，视觉上就是原生 app，而实现只用内置的 `child_process`——一行依赖都不加，SEA 打包链、三平台 CI、147+ 条回归全都不用动。
+
+**为什么不是 Electron / Tauri**（这条是硬约束逼出来的，不是嫌麻烦）：实测 SEA 快照内 `require()` 读不到 exe 旁边的磁盘文件（`No such built-in module: <绝对路径>`），所以任何原生窗口插件（`.node`）都进不了单文件；要嵌窗口就必须再带一个宿主进程，等于把「一个 exe 交付」这个卖点推翻，还要给三平台 CI 加 Rust 或 Electron 工具链。
+
+| 项 | 行为 |
+| --- | --- |
+| 什么时候自动开 | **单文件二进制 且 stdout 是终端**（判定见 `web/lib/open-window.ts` 的 `resolveOpenChoice`）。双击 exe、在命令行里直接跑都会开；CI / `nohup` / 容器里 stdout 是管道，不会莫名弹浏览器——这条同时是 `release.yml` 冒烟能在 runner 上跑的前提。 |
+| 优先级顺序 | `--open` / `--no-open` > 环境变量 `TUTTI_OPEN=0|1` > 默认判定。 |
+| 宿主查找 | Windows：Edge（`Program Files`、`Program Files (x86)`、`%LOCALAPPDATA%`）→ Chrome → Brave → Vivaldi → Opera → 360 极速/360 安全/QQ/搜狗/CentBrowser；macOS：Chrome → Edge → Chromium → Brave 的 `/Applications` 本体；Linux：`google-chrome*` / `microsoft-edge*` / `brave-browser` / `chromium*` / `/snap/bin/chromium`。**只查绝对安装位置，不做 PATH 查找**（学员机器上浏览器基本不在 PATH，但在这些目录里）。 |
+| 一个都没找到 | 退回系统默认浏览器（Windows 走 `cmd.exe /c start "" <url>`——`start` 是 cmd 内建命令且首参是窗口标题，两个细节漏一个就静默失败；macOS `open`；Linux `xdg-open`）。 |
+| 还是失败 | 只打印一行中文提示并给出可复制的网址，**服务照常可用**；`spawn` 同步抛错、子进程 `error` 事件、路径写错全部兜住，不会把服务带崩。 |
+| 登录状态 | 默认复用浏览器现有配置，所以关掉窗口再开还在登录态。想给 exe 单独隔离一份配置就设 `TUTTI_BROWSER_PROFILE_DIR`（注意那样每次全新 profile，cookie 是否留存取决于浏览器）。 |
+| 绑 `0.0.0.0` 时 | 窗口里访问的是 `127.0.0.1` 而不是 `localhost`——Windows 上 `localhost` 会先解析成 `::1`，而服务只监听 IPv4，用 `localhost` 会白屏。 |
+
+| 环境变量 | 作用 |
+| --- | --- |
+| `TUTTI_OPEN` | `0` / `1` 覆盖自动开窗口判定（服务部署在服务器上想彻底关掉就设 `0`） |
+| `TUTTI_WINDOW_SIZE` | 形如 `1240x860`，默认 `1240x860` |
+| `TUTTI_BROWSER_PATH` | 直接指定宿主浏览器本体（便携版/绿色版走这条；指向 `.bat`/`.cmd` 包装脚本会明确报错，Node 18.20+ 不允许直接 spawn 批处理） |
+| `TUTTI_BROWSER_PROFILE_DIR` | 传给浏览器的 `--user-data-dir`，留空即复用默认配置 |
+
+开发态（`node web/server.ts`）默认**不**自动开——否则每跑一次测试就弹一个窗口；要开就 `TUTTI_OPEN=1 node web/server.ts` 或 `node web/server.ts` 后自己访问。
 
 首次使用必须先 `tutti accounts init`——它随机生成 `admin` / `demo` 两个账号的口令并**只打印一次**。源码里没有可用口令，历史泄露口令（`admin2026` / `demo2026`）仍然被登录层拒绝。
 
@@ -112,3 +138,6 @@ Get-FileHash .\tutti-1.0.0-win32-x64.exe -Algorithm SHA256
 | 一个账号都登不上 | 没跑过 `tutti accounts init`，或 `TUTTI_DATA_DIR` 指到了别的目录导致读的是另一份账号表（`tutti version` 会打印当前数据目录） |
 | 重启后学员作业丢了 | 数据目录在只读位置或随分发目录被覆盖，用 `TUTTI_DATA_DIR` 指到固定可写目录 |
 | SmartScreen 拦截 | 见上一节第 1 条；发布页同时给出 SHA256 供校验 |
+| 服务起来了但没弹窗口 | 看那一行提示的措辞：`本机没有可用的浏览器宿主…` = 机器上确实没有 Chromium 系也没有 `xdg-open`，装一个或用 `TUTTI_BROWSER_PATH` 指到浏览器本体；`启动浏览器失败：…` = 路径存在但拉不起来（多为指向了 `.bat` 包装脚本或被安全策略拦） |
+| 在服务器/CI 上跑却弹了浏览器 | 说明判定被改坏了：自动开窗口要求「单文件二进制 **且** stdout 是终端」，管道场景必须为 false；临时兜底可设 `TUTTI_OPEN=0` |
+| 窗口打开是白屏 | 绑的是别的网卡地址而窗口用了 `localhost`（IPv6 先解析）。代码里已统一走 `127.0.0.1`；若手动改过 `loopbackUrl`，检查 `HOST` 与实际监听地址是否一致 |

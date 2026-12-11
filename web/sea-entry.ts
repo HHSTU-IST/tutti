@@ -19,8 +19,13 @@ function usage() {
   console.log(`刷题助手（${CLI}）单文件版
 
 用法:
-  ${CLI} serve [--port=3000] [--host=0.0.0.0]
+  ${CLI} serve [--port=3000] [--host=0.0.0.0] [--open|--no-open]
       启动网页版服务。不带参数直接运行 ${CLI} 时等价于 serve。
+      在终端里双击/运行本程序会自动开一个应用窗口（优先用已装的 Edge/Chrome 起
+      无地址栏的独立窗口，没有则退回系统默认浏览器）；不想要窗口就加 --no-open。
+
+  ${CLI} gui
+      等价于 ${CLI} serve --open，强制开窗口（CI/管道里也开）。
 
   ${CLI} accounts <init|list|add|courses|passwd|remove> [参数]
       管理账号表（与 ${ACCOUNTS_CLI} 同一份数据、同一套规则）。
@@ -38,6 +43,11 @@ function usage() {
 环境变量与源码部署一致，常用几项：
   PORT / HOST / TUTTI_DATA_DIR / TUTTI_SESSION_STORE / TUTTI_COOKIE_SECURE /
   TUTTI_TRUST_PROXY / TUTTI_REQUEST_TIMEOUT_SEC
+窗口相关另有四项：
+  TUTTI_OPEN=0|1 覆盖自动开窗口的判定；TUTTI_WINDOW_SIZE=1240x860 改窗口尺寸；
+  TUTTI_BROWSER_PATH=<可执行文件> 指定宿主浏览器（便携版/绿色版走这条）；
+  TUTTI_BROWSER_PROFILE_DIR=<目录> 让浏览器用独立配置（默认复用现有浏览器配置，
+  这样关掉窗口再打开，学员的登录状态还在）。
 完整清单见仓库 README 的「部署与运行」。`);
 }
 
@@ -48,10 +58,21 @@ function parseServeOptions(args: string[]) {
 
   for (let index = 0; index < args.length; index += 1) {
     const token = String(args[index] || "");
-    const match = /^--(port|host)(?:=(.*))?$/.exec(token);
+    const match = /^--(port|host|open|no-open)(?:=(.*))?$/.exec(token);
     if (!match) continue;
 
     const [, name, inlineValue] = match;
+
+    if (name === "open" || name === "no-open") {
+      // 这两个是开关，不吃后面的值：写成 `--open 8080` 时 8080 不能被当成参数吞掉。
+      const wantOpen = name === "open";
+      const negated =
+        inlineValue !== undefined &&
+        ["0", "false", "no", "off"].includes(inlineValue.toLowerCase());
+      options.open = negated ? !wantOpen : wantOpen;
+      continue;
+    }
+
     const value = inlineValue === undefined ? String(args[index + 1] || "") : inlineValue;
     if (inlineValue === undefined && value) index += 1;
     if (!value) continue;
@@ -116,6 +137,10 @@ function dispatch() {
     case "serve":
     case "start":
       return runServe(rest);
+
+    case "gui":
+      // 语义糖：gui = serve --open。放在同一个 runServe 里，避免两份参数解析漂移。
+      return runServe(rest.concat("--open"));
 
     case "accounts":
       // 复用 scripts/manage-accounts.ts 的实现：两端共用同一份读写逻辑，
