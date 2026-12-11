@@ -9,6 +9,7 @@ tutti 是可扩展的刷题助手，提供**网页版**和**微信小程序**两
 | 想直接刷题                 | [使用说明 · 学员](#学员)        |
 | 想开通课程、管学员、设规则 | [使用说明 · 管理员](#管理员)    |
 | 想部署上线                 | [部署与运行](#部署与运行)       |
+| 想发给别人免装 Node 跑起来 | [单文件分发](docs/packaging.md) |
 | 想改代码、看接口与数据结构 | [开发文档](docs/development.md) |
 
 ## 功能一览
@@ -124,6 +125,22 @@ TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.ts
 
 **部署清单**：启动前逐项过一遍 → [开发文档 · 部署清单](docs/development.md#部署清单)（自检脚本退出码非 0 即还有未通过项）。
 
+### 单文件二进制（免装 Node 分发）
+
+给没有装 Node 的同事/院校机器：把服务端打成一个可执行文件，双击即用（Node SEA）。
+
+```bash
+npm ci
+npm run build              # 前端产物要先进快照，缺了打包会直接失败
+node scripts/build-sea.ts  # → dist/tutti-<版本>-<平台>-<架构>[.exe]
+./dist/tutti-<...> accounts init   # 随机生成 admin/demo 口令，只打印一次
+./dist/tutti-<...>                 # 起服务，默认 http://localhost:3000
+```
+
+实测：Windows x64 成品 83.4 MB（大头是内嵌的 Node 运行时），构建约 11 秒，题库/静态页/账号 CLI 全在文件里，账号表与作业落在 exe 旁边的 `data/`。
+
+三条最容易踩的：推 `v*` tag 由 [release.yml](.github/workflows/release.yml) 出三平台产物并附 SHA256；产物未做代码签名，Windows 首次运行会撞 SmartScreen；**题库是打包那一刻的只读快照**，加了新课必须重新出包。小程序侧不适用这条路径。详见 [单文件分发](docs/packaging.md)。
+
 ### 小程序
 
 1. 用**微信开发者工具**（稳定版）导入仓库根目录；`project.config.json` 的 `appid` 目前是 `wxf7f1812c7c4f4106`，换成自己的需在微信公众平台注册后修改。
@@ -142,6 +159,7 @@ TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.ts
 | [README.md](README.md)                     | 本文件：功能、使用说明、部署入口                                                                                                                                        |
 | [docs/development.md](docs/development.md) | 开发文档：架构、题库与答题引擎、网页版实现（权限 / 会话 / 上传规则 / 接口）、小程序上传、账号管理、部署清单、微信登录授权契约、数据结构、本地调试与测试、试卷生成流水线 |
 | [docs/design.md](docs/design.md)           | 试卷智能体设计与 Word 导出格式要求                                                                                                                                      |
+| [docs/packaging.md](docs/packaging.md)     | 单文件二进制（Node SEA）分发：构建方式、子命令、落盘规则、三平台 Release、未签名与题库快照等已知限制                                                                   |
 | `templates/`                               | 试卷模板与配置：`exam-template.md`、`examif.json`、`export.json`、`export-schema.json`、`latex-replace.json`                                                            |
 | `outputs/`                                 | 试卷脚本的生成物（`.md` / `.docx`）                                                                                                                                     |
 

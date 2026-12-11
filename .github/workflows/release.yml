@@ -1,0 +1,165 @@
+name: Release
+
+# 单文件二进制（Node SEA）分发产物。
+#
+# SEA 不能交叉编译：注入的是「当前这台机器上的 node 可执行文件」，所以三个平台必须各跑一次
+# （见 scripts/build-sea.ts 的 buildBinary）。这里用矩阵把三平台的产物一次凑齐，
+# 打 tag 才发布；手动 workflow_dispatch 只构建、不发 Release，用来验证流水线本身。
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+          - os: ubuntu-22.04
+            label: linux-x64
+          - os: macos-14
+            label: darwin-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      # 产物里嵌的就是这个 Node（engines 要求 >=22.6：类型剥离 + node:sea 都要它）。
+      # 固定主版本而不是跟 ci.yml 的最新版，是为了让同一个 tag 在任何时候重跑都产出同一个二进制。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install build dependencies
+        run: npm ci
+
+      # scripts/build-sea.ts 缺 web/public/app.js 会直接失败（前端产物是打进快照的资产）。
+      - name: Build browser artifacts
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test suite (includes SEA bundle regression)
+        run: npm test
+
+      - name: Build single-file executable
+        run: node scripts/build-sea.ts
+
+      # 成品必须自己跑起来：光构建成功不代表资产、路径解析、监听都对。
+      # 这里用 --port=0 让系统分配端口，从日志里读回来再打真实 HTTP。
+      - name: Smoke the produced executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$(ls dist/tutti-* | head -1)"
+          echo "产物: $BIN（$(wc -c < "$BIN") 字节）"
+          "$BIN" version | tee version.log
+          grep -Eq '^tutti [0-9]+\.[0-9]+\.[0-9]+' version.log
+
+          "$BIN" accounts init > accounts-init.log 2>&1
+          grep -q '已写入账号' accounts-init.log
+
+          "$BIN" serve --port=0 --host=127.0.0.1 > serve.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          for _ in $(seq 1 60); do
+            grep -q 'http://localhost:[0-9]\+' serve.log && break
+            sleep 0.5
+          done
+          PORT="$(grep -oE 'http://localhost:[0-9]+' serve.log | head -1 | cut -d: -f3)"
+          test -n "$PORT" || { echo "没拿到监听端口"; cat serve.log; exit 1; }
+          echo "监听端口: $PORT"
+
+          curl -fsS "http://127.0.0.1:$PORT/" | grep -qi '<title>'
+          curl -fsSI "http://127.0.0.1:$PORT/app.js" -o /dev/null -w 'app.js %{http_code}\n'
+          curl -fsSI "http://127.0.0.1:$PORT/style.css" -o /dev/null -w 'style.css %{http_code}\n'
+          HEALTH="$(curl -fsS "http://127.0.0.1:$PORT/api/health")"
+          echo "health: $HEALTH"
+          # 未登录只该拿到存活信号，拿不到部署画像（f1aef0c 定下的契约，产物里同样成立）。
+          echo "$HEALTH" | grep -q '"status":"ok"'
+          ! echo "$HEALTH" | grep -q 'dataDirBoots'
+          # 题库随快照走：课程数必须等于打包时仓库里的题库数。
+          grep -Eq '课程: (al|cv|ml|py)\([0-9]+\)(  (al|cv|ml|py)\([0-9]+\)){3}' serve.log
+
+      - name: Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum tutti-* > SHA256SUMS-${{ matrix.label }}.txt
+          cat SHA256SUMS-${{ matrix.label }}.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tutti-${{ matrix.label }}
+          path: |
+            dist/tutti-*
+            !dist/tutti-*.blob
+            dist/SHA256SUMS-${{ matrix.label }}.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tutti-*
+          path: artifacts
+          merge-multiple: false
+
+      - name: Collect release assets
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          find artifacts -type f ! -name '*.blob' -exec cp {} out/ \;
+          (cd out && sha256sum tutti-* > SHA256SUMS.txt)
+          ls -l out
+          test "$(find out -type f -name 'tutti-*' ! -name '*.txt' | wc -l)" -ge 3 || {
+            echo "三平台产物不齐"; exit 1;
+          }
+
+      - name: Release notes
+        run: |
+          set -euo pipefail
+          {
+            echo "免装 Node 的单文件版刷题助手（Node SEA 产物）。"
+            echo
+            echo "- \`tutti version\` 看版本；\`tutti\` 直接起服务；\`tutti accounts init\` 生成随机口令。"
+            echo "- 数据落在 exe 旁边的 \`data/\`（不可写时退回系统用户数据目录），可用 \`TUTTI_DATA_DIR\` 指定。"
+            echo "- 首次下载 Windows 版会撞 SmartScreen（本产物未做代码签名），说明与绕过方式见仓库 README。"
+            echo "- 校验：比对同目录下的 \`SHA256SUMS.txt\`。"
+            echo
+            echo '```'
+            (cd out && cat SHA256SUMS.txt)
+            echo '```'
+          } > notes.md
+          cat notes.md
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" --title "$TAG" --notes-file notes.md out/*
+          fi
+          gh release view "$TAG" --json tagName,assets --jq .tagName

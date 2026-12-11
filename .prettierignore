@@ -7,3 +7,7 @@ data/topic-*.ts
 # （CI 用 git diff --exit-code 卡这一点），所以格式化时排除，改源码后重新生成。
 web/public/app.js
 cloudfunctions/login/index.js
+
+# Markdown 排版交给作者：oxfmt 按每字 1 列算宽度，CJK 实际占 2 列，
+# 混排表格会被越改越歪（实测一次 docs 产出 34+/34- 纯空格位移），故整体排除。
+*.md

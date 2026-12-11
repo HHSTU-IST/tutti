@@ -5,6 +5,8 @@
   "description": "刷题助手（tutti）：网页端 + 微信小程序，零依赖题库刷题与作业上传",
   "scripts": {
     "build": "node scripts/build-runtime-assets.ts",
+    "build:sea": "node scripts/build-sea.ts",
+    "build:sea:bundle": "node scripts/build-sea.ts --bundle-only",
     "test": "node --test scripts/*.test.ts",
     "check:web": "node scripts/web-deploy-check.ts",
     "check:miniprogram": "node scripts/miniprogram-release-check.ts",
@@ -14,6 +16,7 @@
     "@types/node": "^22.20.8",
     "@xmldom/xmldom": "^0.9.12",
     "jszip": "^3.10.2",
+    "postject": "^1.0.0-alpha.6",
     "typescript": "^5.9.3"
   },
   "engines": {

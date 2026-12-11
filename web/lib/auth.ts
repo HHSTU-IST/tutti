@@ -7,10 +7,16 @@ const { DATA_DIR } = require("./data-dir.ts");
 
 const { createMtimeJsonCache } = require("./mtime-json-cache.ts");
 
+const { RUNNING_AS_EXECUTABLE } = require("./packaged.ts");
+
 // 账号表只有一份真源：仓库根目录 data/accounts.json（scripts/manage-accounts.ts 也改这一处）。
 // 测试用 TUTTI_ACCOUNTS_PATH 指向临时文件，不读写真实账号表。
 const REPO_ACCOUNTS = path.join(__dirname, "../../data/accounts.json");
-const ACCOUNTS_PATH = process.env.TUTTI_ACCOUNTS_PATH || REPO_ACCOUNTS;
+// 单文件二进制里没有仓库 data/ 目录，账号表（含盐值与哈希，属于用户私密数据）也绝不能塞进 exe：
+// 跟着运行数据目录走，和 manage-accounts 子命令解析到同一个路径，不会出现「改了但服务端读不到」。
+const ACCOUNTS_PATH =
+  process.env.TUTTI_ACCOUNTS_PATH ||
+  (RUNNING_AS_EXECUTABLE ? path.join(DATA_DIR, "accounts.json") : REPO_ACCOUNTS);
 const accountsCache = createMtimeJsonCache(() => ACCOUNTS_PATH, {
   fallbackWhenMissing: { version: 1, users: [] },
 });
@@ -93,6 +99,9 @@ function readAccounts() {
 }
 
 function writeAccounts(data) {
+  // 单文件版的首次 init 会把账号表写进一个还不存在的目录（%LOCALAPPDATA%\tutti 或 exe 旁 data/），
+  // 光 writeFileSync 会 ENOENT；先建目录再写，让「装好就能初始化账号」这条路径成立。
+  fs.mkdirSync(path.dirname(ACCOUNTS_PATH), { recursive: true });
   fs.writeFileSync(ACCOUNTS_PATH, `${JSON.stringify(data, null, 2)}\n`, "utf8");
   // 显式失效：mtimeMs 精度不够（某些容器 FS 上同秒覆写 + 相同字节数会漏检），
   // 靠 statSync 判定不保险；写完立刻丢缓存，下一次 read 必然走 parse 拿新内容。

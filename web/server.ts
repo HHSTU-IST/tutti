@@ -9,8 +9,14 @@ const rateLimit = require("./lib/rate-limit.ts");
 const { createUploadGate } = require("./lib/upload-gate.ts");
 const { ensureWritable, isInsideAppDir } = require("./lib/data-dir.ts");
 const { checkNodeVersion } = require("./lib/node-version.ts");
+const { ACCOUNTS_CLI } = require("./lib/cli-hint.ts");
 const { deploymentWarnings } = require("./lib/deployment-warnings.ts");
 const { markBoot, readState } = require("./lib/runtime-state.ts");
+const packaged = require("./lib/packaged.ts");
+
+// 快照里的静态文件资产前缀：URL `/style.css` → 资产 key `public/style.css`（构建期由
+// scripts/build-sea.ts 从 web/public 写入，见其 ASSET_KEYS 说明）。
+const PUBLIC_ASSET_PREFIX = "public/";
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -247,7 +253,7 @@ async function handleLogin(req, res, body) {
     auth.revokeSessionsForUsernames([user.username]);
     return sendJson(res, 403, {
       error:
-        "该账号仍在使用已公开的默认密码，已停用。请管理员执行：node scripts/manage-accounts.ts passwd " +
+        `该账号仍在使用已公开的默认密码，已停用。请管理员执行：${ACCOUNTS_CLI} passwd ` +
         `${user.username} --random`,
     });
   }
@@ -530,12 +536,39 @@ async function handleApi(req, res, pathname, body) {
   return sendJson(res, 404, { error: "接口不存在" });
 }
 
+function sendStaticContent(res, name, content) {
+  res.writeHead(200, {
+    "Content-Type": MIME_TYPES[path.extname(name).toLowerCase()] || "application/octet-stream",
+    "Content-Length": content.length,
+  });
+  res.end(content);
+}
+
 function serveStatic(req, res, pathname) {
   let relative;
   try {
     relative = pathname === "/" ? "index.html" : decodeURIComponent(pathname).replace(/^\/+/, "");
   } catch {
     return sendJson(res, 400, { error: "请求路径编码不合法" });
+  }
+
+  // 单文件二进制里 web/public 不在磁盘上，而是构建期打进快照的资产：走文件系统必然全 404
+  // （首页打不开、样式和脚本全丢），所以这里先按资产 key 取。越界判定比文件系统分支更严：
+  // 出现 `..` 或绝对路径直接 403，快照里的资产集合是固定的，没有「绕一层再回来」的合法用法。
+  if (packaged.PACKAGED) {
+    const key = packaged.normalizeKey(relative);
+    if (!key) {
+      res.writeHead(403);
+      return res.end("Forbidden");
+    }
+
+    const asset = packaged.readAssetBuffer(PUBLIC_ASSET_PREFIX + key);
+    if (!asset) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end("Not Found");
+    }
+
+    return sendStaticContent(res, key, asset);
   }
 
   const filePath = path.join(PUBLIC_DIR, relative);
@@ -552,12 +585,7 @@ function serveStatic(req, res, pathname) {
       return res.end("Not Found");
     }
 
-    res.writeHead(200, {
-      "Content-Type":
-        MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream",
-      "Content-Length": content.length,
-    });
-    res.end(content);
+    sendStaticContent(res, filePath, content);
   });
 }
 
@@ -604,6 +632,19 @@ const server = http.createServer((req, res) => {
 // 把「这套部署该注意什么」整理成结构化、可断言的清单——具体文案见 web/lib/deployment-warnings.ts，
 // 与 scripts/web-deploy-check.ts 共用同一份，避免审计 N12 里两处措辞漂移的问题重演。
 
+// 单文件二进制里的构建元信息（构建期由 scripts/build-sea.ts 写进资产 packaged-info.json）。
+// 开发态没有这份资产，返回 null——现场排障时「跑的是哪个版本、什么时候打的包」只能靠它。
+function readPackagedInfo() {
+  if (!packaged.PACKAGED) return null;
+  const raw = packaged.readAssetString("packaged-info.json");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return { version: "unknown", builtAt: "", nodeVersion: "" };
+  }
+}
+
 // 启动即把「数据放哪、会话怎么存、有没有默认密码」打到日志里，
 // 这三项是网页版部署最容易漏且出事后最难查的地方。
 function logDeploymentDiagnostics() {
@@ -614,6 +655,13 @@ function logDeploymentDiagnostics() {
   if (!node.ok) {
     // 服务本身只用内置模块，低版本还能跑；但同项目的构建与自检脚本会失败，先说清楚。
     console.warn(`  [告警] ${node.message}`);
+  }
+
+  const build = readPackagedInfo();
+  if (build) {
+    console.log(
+      `运行形态: 单文件二进制（版本 ${build.version}，构建于 ${build.builtAt || "未知"}，打包用 Node ${build.nodeVersion || "未知"}）`,
+    );
   }
 
   const boot = markBoot();
@@ -668,7 +716,7 @@ function logDeploymentDiagnostics() {
       `[安全阻断] 以下账号的口令在 git 历史里公开过，已停用：${defaultPasswordUsers.join("、")}`,
     );
     console.warn(`  已吊销它们已有的会话：${revoked} 个。`);
-    console.warn("  处理：node scripts/manage-accounts.ts passwd <账号> --random，然后重启服务。");
+    console.warn(`  处理：${ACCOUNTS_CLI} passwd <账号> --random，然后重启服务。`);
   }
 }
 
@@ -732,22 +780,39 @@ function startServer(options: any = {}) {
   });
 }
 
-if (require.main === module) {
-  startServer()
-    .then((listener) => {
-      console.log(`刷题助手网页版已启动: http://localhost:${listener.address().port}`);
-      console.log(
-        `课程: ${banks.catalog.map((course) => `${course.id}(${course.questionTotal})`).join("  ")}`,
-      );
-      console.log("");
-      logDeploymentDiagnostics();
-    })
-    .catch((error) => {
-      console.error(`启动失败: ${describeListenError(error, PORT, HOST)}`);
-      // 不用 exitCode 靠自然退出：监听失败时事件循环里可能还挂着别的东西（如未关闭的旧 socket），
-      // 显式退出才能保证脚本/容器编排层一定拿到非 0。
-      process.exit(1);
-    });
+// 启动 + 打日志这一整段抽成函数：直接 `node web/server.ts` 和单文件入口（web/sea-entry.ts
+// 的 `tutti serve`）都要跑它。留在 require.main 分支里写死的话，exe 只能自己抄一遍，
+// 以后加一条启动自检就会两处不同步。
+function boot(options: any = {}) {
+  return startServer(options).then((listener) => {
+    console.log(`刷题助手网页版已启动: http://localhost:${listener.address().port}`);
+    console.log(
+      `课程: ${banks.catalog.map((course) => `${course.id}(${course.questionTotal})`).join("  ")}`,
+    );
+    console.log("");
+    logDeploymentDiagnostics();
+    return listener;
+  });
 }
 
-module.exports = { startServer, deploymentWarnings, describeListenError };
+function reportBootFailure(error: any, options: any = {}) {
+  const port = options.port ?? PORT;
+  const host = options.host ?? HOST;
+  console.error(`启动失败: ${describeListenError(error, port, host)}`);
+  // 不用 exitCode 靠自然退出：监听失败时事件循环里可能还挂着别的东西（如未关闭的旧 socket），
+  // 显式退出才能保证脚本/容器编排层一定拿到非 0。
+  return process.exit(1);
+}
+
+if (require.main === module) {
+  boot().catch(reportBootFailure);
+}
+
+module.exports = {
+  boot,
+  reportBootFailure,
+  startServer,
+  deploymentWarnings,
+  describeListenError,
+  readPackagedInfo,
+};
