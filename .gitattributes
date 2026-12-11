@@ -1,0 +1,21 @@
+# 统一 LF。web/public/app.js、cloudfunctions/login/index.js 是 npm run build 以 LF 写出的
+# 入库产物，CI 用 git diff --exit-code 校验它与 .ts 真源一致；若 checkout 被 core.autocrlf
+# 改写成 CRLF，校验会因纯行尾差异假红。index 里的文本文件本来就全是 LF，此文件不产生 renormalize 差异。
+* text=auto eol=lf
+
+# 二进制：不转换行尾、不做 diff
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.mp4 binary
+*.zip binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+
+# 试卷模板由 Word/pandoc 读写，行尾必须逐字节保持
+*.docx binary

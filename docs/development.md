@@ -31,11 +31,13 @@
 - **题库**: `data/topic-*.ts`（纯数据），全部内置于同一小程序 / 网页端；结构符合 `types/quiz-bank.ts`
 - **运行开关**: 小程序 `services/runtime-config.ts` 按环境自动选开发 / 生产配置；本地测试开关 `data/access.ts` 只在开发配置生效，生产开通由后台 `agents` 决定
 - **用户数据库**: 微信云数据库集合 `user_profiles`；作业上传直传云存储，记录写集合 `homework_uploads`（`services/homework.ts`，开关 `enableHomeworkUpload`）
-- **Node**: 统一要求 ≥ 22.6.0（`web/package.json` 的 `engines`；常量与比较逻辑在 `web/lib/node-version.ts`，服务启动时会打印实际版本）。22.6.0 起内置 TS 类型剥离，Node 侧零构建，运行期不需要 `npm install`；`npm install` 提供 tsc 类型检查与 docx 构建依赖。浏览器 `web/public/app.ts` 与云函数 `cloudfunctions/login/index.ts` 的 `.js` 产物由 `npm run build` 生成
+- **Node**: 统一要求 ≥ 22.6.0（`web/package.json` 的 `engines`；常量与比较逻辑在 `web/lib/node-version.ts`，服务启动时会打印实际版本）。22.6.0 起内置 TS 类型剥离，Node 侧零构建，运行期不需要 `npm install`；`npm install` 提供 tsc 类型检查与 docx 构建依赖。浏览器 `web/public/app.ts` 与云函数 `cloudfunctions/login/index.ts` 的 `.js` 产物由 `npm run build` 生成。这两个 `.js` 不是残留，也不能改名成 `.ts`：浏览器与云函数运行时只加载 `.js`（`web/public/index.html` 引 `/app.js`，`cloudfunctions/login/package.json` 的 `main` 是 `index.js`）。
 
-`npm run typecheck` 用两份配置检查全部 68 个 `.ts` 文件：`tsconfig.json` 严格检查小程序侧，`tsconfig.node.json` 检查 Node 侧（放宽 `noImplicitAny`/`strictNullChecks`，因为源码从 JS 迁移而来；`types/node-extensions.d.ts` 集中声明 `Error.status` 等动态字段）。改完 `.ts` 源码必须重跑 `npm run build` 并提交 `.js` 产物——CI 会用 `git diff --exit-code` 校验两者一致。CI 还会安装 pandoc，让 docx 产物测试真正执行；本地没装 pandoc 时该测试会跳过。
+`npm run typecheck` 用两份配置检查全部 `.ts` 文件：`tsconfig.json` 严格检查小程序侧，`tsconfig.node.json` 检查 Node 侧（放宽 `noImplicitAny`/`strictNullChecks`，因为源码从 JS 迁移而来；`types/node-extensions.d.ts` 集中声明 `Error.status` 等动态字段）。改完 `.ts` 源码必须重跑 `npm run build` 并提交 `.js` 产物——CI 会用 `git diff --exit-code` 校验两者一致。CI 还会安装 pandoc，让 docx 产物测试真正执行；本地没装 pandoc 时该测试会跳过。这份清单与入库的 `.js` 由 `scripts/js-artifacts.test.ts` 守着：多出手写 `.js`、产物没登记进 `TARGETS`、或新增产物忘了补进 CI 的 `git diff` 校验，都会在这一步报错。
 
 `scripts/`、`web/`、`cloudfunctions/` 三个目录各自还有一个只有几行的 `tsconfig.json`，内容是 `extends` 根部的 `tsconfig.node.json`。**它们不是冗余，删掉编辑器就会红**：Node 侧源码写的是 CommonJS（`require` + `module.exports`，文件里没有 `import`/`export` 语法），TypeScript 判定「是不是模块」只看有没有 ESM 语法，所以这类文件在没有 `"moduleDetection": "force"` 的工程里会被当成**全局脚本**，几十个文件的顶层 `const` / `function` 互相「重复声明」。`tsconfig.node.json` 正是为此才带 `moduleDetection: force`，但那是个非标准文件名——编辑器的 TS 服务只沿目录向上找名叫 `tsconfig.json` 的文件，且只认它 `include` 覆盖到的路径。于是命令行全绿、编辑器里 `scripts/exam-courses.ts` 等 44 个文件报 334 条错。这三个影子配置的作用就一个：让编辑器把 Node 侧文件归到与命令行同一份配置。`data/topic-*.ts` 同理但**没有**加影子配置——`data/access.ts` 是被根部严格工程刻意包含的，加 `data/tsconfig.json` 会改变它在编辑器里归属哪份配置。
+
+仓库根有一份 `.gitattributes`（`* text=auto eol=lf`，图片与 `templates/*.docx` 标 `binary`），用来钉死入库行尾。它跟上一段一样不是装饰：`app.js` / `index.js` 是 `npm run build` 以 LF 写出的**入库产物**，而开发机上 `core.autocrlf=true` 会在 checkout 时把它们改写成 CRLF——实测移除该文件后重新 checkout，`web/public/app.js` 从 23093 字节 / 0 处 CRLF 变成 23865 字节 / 772 处 CRLF，必须再跑一次 build 才恢复。有了它，Windows 与 Linux CI 拿到的产物字节一致，`git diff --exit-code` 不会因为纯行尾差异假红。
 
 ## 目录结构
 

@@ -27,7 +27,12 @@ jobs:
         include:
           - os: windows-latest
             label: windows-x64
-          - os: ubuntu-22.04
+          # 用 ubuntu-latest 而不是钉 ubuntu-22.04，实测原因：22.04 的 apt pandoc 是 2.9.2.1，
+          # 跑 scripts/generate-exam-ml.test.ts 会报 "The extension tex_math_dollars is not
+          # supported for gfm"，整个 job 在 npm test 就红；而 SEA 产物本身就是 Node 官方
+          # 预编译二进制（Node 官方 Linux 包按 glibc 2.17 构建）+ 我们注入的 blob，
+          # 构建机上没有任何编译动作，换更新的发行版不会降低产物的系统兼容范围。
+          - os: ubuntu-latest
             label: linux-x64
           # macOS 的 arm64 镜像：GitHub 已下线 macos-14（dispatch 实测报
           # "The configuration 'macos-14-arm64-us-default' is not supported"），固定用 macos-15

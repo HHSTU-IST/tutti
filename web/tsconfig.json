@@ -1,8 +1,4 @@
 {
   "extends": "../tsconfig.node.json",
-  "include": [
-    "**/*.ts",
-    "../typings.d.ts",
-    "../types/node-extensions.d.ts"
-  ]
+  "include": ["**/*.ts", "../typings.d.ts", "../types/node-extensions.d.ts"]
 }
