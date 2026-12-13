@@ -89,15 +89,10 @@ function readAssetString(key) {
   return buffer ? buffer.toString("utf8") : "";
 }
 
-function packagedInfo() {
-  return { packaged: PACKAGED, source: ASSETS, assetDir: ASSET_DIR };
-}
-
 module.exports = {
   PACKAGED,
   RUNNING_AS_EXECUTABLE,
   assetSource,
-  packagedInfo,
   normalizeKey,
   readAssetBuffer,
   readAssetString,

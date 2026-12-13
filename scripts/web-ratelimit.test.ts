@@ -27,10 +27,10 @@ test("按 IP+用户名：连续失败到达阈值才封锁，成功清零后重�
       false,
       "第 " + (i + 1) + " 次失败后仍应放行",
     );
-    throttle.recordFailure("1.1.1.1", "bob");
+    throttle.recordAttempt("1.1.1.1", "bob");
   }
   assert.equal(throttle.check("1.1.1.1", "bob").blocked, false, "第 5 次（尚未累计到 5）仍放行");
-  throttle.recordFailure("1.1.1.1", "bob");
+  throttle.recordAttempt("1.1.1.1", "bob");
 
   const blocked = throttle.check("1.1.1.1", "bob");
   assert.equal(blocked.blocked, true, "累计 5 次失败后第 6 次应封锁");
@@ -50,12 +50,12 @@ test("一次登录成功清空该「IP+用户名」的失败计数", () => {
     now: () => clock,
   });
 
-  throttle.recordFailure("9.9.9.9", "carol");
-  throttle.recordFailure("9.9.9.9", "carol");
+  throttle.recordAttempt("9.9.9.9", "carol");
+  throttle.recordAttempt("9.9.9.9", "carol");
   throttle.recordSuccess("9.9.9.9", "carol");
   // 清零后再来两次失败，仍不该封锁（否则会累计到 4 ≥ 3）。
-  throttle.recordFailure("9.9.9.9", "carol");
-  throttle.recordFailure("9.9.9.9", "carol");
+  throttle.recordAttempt("9.9.9.9", "carol");
+  throttle.recordAttempt("9.9.9.9", "carol");
   assert.equal(throttle.check("9.9.9.9", "carol").blocked, false, "成功后应重新从 0 计");
 });
 
@@ -69,8 +69,8 @@ test("时间窗过期后失败计数自动失效", () => {
     now: () => clock,
   });
 
-  throttle.recordFailure("5.5.5.5", "dave");
-  throttle.recordFailure("5.5.5.5", "dave");
+  throttle.recordAttempt("5.5.5.5", "dave");
+  throttle.recordAttempt("5.5.5.5", "dave");
   assert.equal(throttle.check("5.5.5.5", "dave").blocked, true, "锁定期内应封锁");
 
   clock += 60_001; // 越过时间窗
@@ -89,7 +89,7 @@ test("按 IP 的全局兜底：跨大量用户名累计也能封锁", () => {
 
   ["e1", "e2", "e3"].forEach((name) => {
     assert.equal(throttle.check("7.7.7.7", name).blocked, false);
-    throttle.recordFailure("7.7.7.7", name);
+    throttle.recordAttempt("7.7.7.7", name);
   });
 
   const blocked = throttle.check("7.7.7.7", "e4");
@@ -206,9 +206,7 @@ test("伪造 x-forwarded-for 换不来新的限流窗口（默认不采信代理
 
 test("并发错误登录不能绕过失败次数限流", async () => {
   // 10 条请求同时打进来：旧实现里它们会一起通过 check()，等 PBKDF2 验完才记账，全部拿到 401。
-  const results = await Promise.all(
-    Array.from({ length: 10 }, () => login("burst", "wrong")),
-  );
+  const results = await Promise.all(Array.from({ length: 10 }, () => login("burst", "wrong")));
   assert.equal(
     results.filter((result) => result.status === 401).length,
     5,

@@ -29,10 +29,6 @@ export function canUseCloudStorage(): boolean {
   return typeof wx.cloud.uploadFile === "function" && typeof wx.cloud.database === "function";
 }
 
-export function homeworkCollectionName(): string {
-  return HOMEWORK_COLLECTION;
-}
-
 /**
  * 上传一个作业文件：本机校验 → 传云存储 → 写记录。
  *

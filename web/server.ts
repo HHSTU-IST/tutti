@@ -206,9 +206,59 @@ function respondUploadError(res, req, error) {
   return sendJson(res, 400, { error: error.message });
 }
 
+// API 的统一异常出口。分类依据是错误上有没有 Node 的 `code`：
+// 校验类错误由 handler 自己抛中文 message（必要时带 status），客户端改输入就能修；
+// 带 `code` 的（ENOENT / EACCES / EPERM / EISDIR 一类）是服务端自己的故障。
+// 修复前两者都走 400 + 原样回显 message：`GET /api/uploads` 撞上目录不可读会回
+// "EPERM: operation not permitted, scandir 'D:\...\uploads'"——既把绝对路径与系统细节
+// 泄给客户端，又把服务端问题标成「你的请求不对」（用户重试无用，日志里也什么都没有）。
+const TRANSPORT_ERROR_CODES = new Set(["REQ_BODY_TIMEOUT", "PAYLOAD_TOO_LARGE"]);
+
+// 把异常分成「用户能修的」和「服务端自己的故障」两类，接口出口与 handler 内部 catch 共用一份判定：
+// 带 status 的是 handler 明确给用户的判定（400/403/404 中文），带 code 的（EEXIST / EACCES /
+// EISDIR / ENOTDIR…）是磁盘与权限故障。修复前两类都走 `status || 400` + 原样回显 message，
+// 于是数据目录被占成一个普通文件时，浏览器收到 400 + "EEXIST: file already exists, mkdir
+// 'C:\Users\…\uploads'"——用户以为是自己操作不对、反复重试，还白拿到了绝对路径与系统错误码。
+function classifyApiError(error) {
+  const code = error && error.code;
+  if (!error || error.status || !code || TRANSPORT_ERROR_CODES.has(code)) {
+    return {
+      status: (error && error.status) || 400,
+      payload: { error: (error && error.message) || "请求无法处理" },
+    };
+  }
+
+  console.error(`服务端读写失败（${code}）：${error.message}`);
+  return { status: 500, payload: { error: "服务端处理该请求时出错，原因已写入服务日志。" } };
+}
+
+function sendApiError(res, error) {
+  const { status, payload } = classifyApiError(error);
+  return sendJson(res, status, payload);
+}
+
 function currentSession(req) {
   const cookies = auth.parseCookies(req.headers.cookie);
   return auth.getSession(cookies[auth.SESSION_COOKIE]);
+}
+
+// 免登录会话限量，但刻意不按来源 IP 复用。
+//
+// 原来「没有会话就地补一个」不带记忆：客户端只要不回传 Cookie（curl、健康检查、扫描脚本、
+// 禁用 Cookie 的浏览器），每个请求都会落一个会话文件。实测 80 个不带 Cookie 的请求 = 80 个
+// 文件，清理要等 12 小时 TTL，等于任何人拿根网线就能把数据目录填满。
+//
+// 最省事的做法是「同一 IP 复用同一个匿名会话」，把文件数直接钉死，但那会改掉一条真属性：
+// 不带 Cookie 的请求本应是一个全新身份，复用之后它会继承同机上另一个程序进行中的练习，
+// 按 token 隔离的语义被悄悄削弱（scripts/open-login.test.ts 里「换一个会话去判题」守的就是这条）。
+// 所以这里保留「每个匿名请求发一个新会话」，只给补发出去的会话设总量上限、先进先出淘汰：
+// 上限取 200，真实用户碰不到（浏览器回传 Cookie，根本不走这条分支），而脚本洪峰最多留下
+// 200 个约 200 字节的文件；被淘汰的一方下次请求会自动补一个新会话，免登录下无损。
+const OPEN_SESSIONS_MAX = 200;
+const openSessionTokens = [];
+
+function openSessionCookie(token) {
+  return auth.sessionCookie(token, Math.floor(auth.SESSION_TTL_MS / 1000));
 }
 
 // 免登录模式：请求没有会话时就地补一个本机会话，走的是和登录完全相同的那条路
@@ -218,7 +268,11 @@ function currentSession(req) {
 function issueOpenSession(res) {
   try {
     const token = auth.createSession({ username: openLogin.OPEN_USERNAME, role: "admin" });
-    res.setHeader("Set-Cookie", auth.sessionCookie(token, Math.floor(auth.SESSION_TTL_MS / 1000)));
+    openSessionTokens.push(token);
+    while (openSessionTokens.length > OPEN_SESSIONS_MAX) {
+      auth.destroySession(openSessionTokens.shift());
+    }
+    res.setHeader("Set-Cookie", openSessionCookie(token));
     return auth.getSession(token);
   } catch {
     // 会话目录不可写一类的磁盘异常不该把接口打成裸栈；退回 401，日志里另有告警。
@@ -477,7 +531,7 @@ async function handleUpload(session, body) {
     });
     return { status: 200, payload: { ok: true, upload: record } };
   } catch (error) {
-    return { status: error.status || 400, payload: { error: error.message } };
+    return classifyApiError(error);
   }
 }
 
@@ -491,7 +545,7 @@ async function handleDeleteUpload(session, id) {
     });
     return { status: 200, payload: { ok: true, upload } };
   } catch (error) {
-    return { status: error.status || 400, payload: { error: error.message } };
+    return classifyApiError(error);
   }
 }
 
@@ -603,7 +657,12 @@ async function handleApi(req, res, pathname, body) {
   // 所以不做字符白名单，只要求它不是带斜杠的多段路径。
   const uploadMatch = /^\/api\/uploads\/([^/]+)$/.exec(pathname);
   if (uploadMatch && req.method === "DELETE") {
-    const result = await handleDeleteUpload(session, decodeURIComponent(uploadMatch[1]));
+    // id 要拿去和落盘文件名比对，和静态路径一样过这道解码闸（%00 之类直接 400）。
+    const uploadId = decodeRequestPath(uploadMatch[1]);
+    if (uploadId === null) {
+      return sendJson(res, 400, { error: "上传记录 id 编码不合法" });
+    }
+    const result = await handleDeleteUpload(session, uploadId);
     return sendJson(res, result.status, result.payload);
   }
 
@@ -620,21 +679,44 @@ async function handleApi(req, res, pathname, body) {
   return sendJson(res, 404, { error: "接口不存在" });
 }
 
+// 路径解码只留这一处入口，两件事一起办：挡非法转义，也挡合法编码出来的控制字符。
+//
+// decodeURIComponent 只对 `%zz` 这类坏转义抛错；`%00` 是**合法**转义，会老老实实解出 NUL。
+// 含 NUL 的路径交给 fs.readFile 时它同步抛 ERR_INVALID_ARG_VALUE——不走 error 回调，
+// 而调用点在 http.createServer 的监听器里，于是异常一路冒出监听器、整个进程退出。
+// 实测：`node web/server.ts` 收到一个 `GET /index.html%00` 就崩，无需任何凭据。
+// （单文件版没崩是因为它读内存资产、根本不碰文件系统，别把这条当兜底。）
+// eslint-disable-next-line no-control-regex
+const PATH_CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+function decodeRequestPath(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  // 制表/换行一类的控制字符进不了任何合法文件名，也可能被拼进日志与前端文案，一并拒掉。
+  return PATH_CONTROL_CHARS.test(decoded) ? null : decoded;
+}
+
 function sendStaticContent(res, name, content) {
   res.writeHead(200, {
     "Content-Type": MIME_TYPES[path.extname(name).toLowerCase()] || "application/octet-stream",
     "Content-Length": content.length,
+    // 必须 revalidate：单文件版的 GUI 用独立浏览器配置，升级 exe 后配置目录仍在，
+    // 若允许启发式缓存，旧 app.js/style.css 会在新版本界面上继续跑，症状是「改了没生效」。
+    "Cache-Control": "no-cache",
   });
   res.end(content);
 }
 
 function serveStatic(req, res, pathname) {
-  let relative;
-  try {
-    relative = pathname === "/" ? "index.html" : decodeURIComponent(pathname).replace(/^\/+/, "");
-  } catch {
+  const decoded = pathname === "/" ? "index.html" : decodeRequestPath(pathname);
+  if (decoded === null) {
     return sendJson(res, 400, { error: "请求路径编码不合法" });
   }
+  const relative = decoded.replace(/^\/+/, "");
 
   // 单文件二进制里 web/public 不在磁盘上，而是构建期打进快照的资产：走文件系统必然全 404
   // （首页打不开、样式和脚本全丢），所以这里先按资产 key 取。越界判定比文件系统分支更严：
@@ -709,7 +791,7 @@ const server = http.createServer((req, res) => {
 
   readJsonBody(req, MAX_BODY_BYTES)
     .then((body) => handleApi(req, res, pathname, body))
-    .catch((error) => sendJson(res, error.status || 400, { error: error.message }));
+    .catch((error) => sendApiError(res, error));
   return;
 });
 
@@ -821,6 +903,16 @@ function logDeploymentDiagnostics(options: any = {}) {
   // 免登录时账号表可以一份都没有，这条检查既无从下手也不挡任何人进门；
   // 照常打印反而会让人误以为「必须先建账号才能用」，那是 v1.0 之前的路径。
   if (openLogin.OPEN_LOGIN) return;
+
+  // 手改 accounts.json 时漏掉 salt/hash 是最容易犯的一种写歪：这条记录永远登不进来，
+  // 而界面上只表现为「密码明明是对的却提示用户名或密码错误」。开机就点名，别让人去猜服务端坏了。
+  const brokenAccounts = auth.findBrokenAccounts();
+  if (brokenAccounts.length) {
+    console.warn(
+      `[配置错误] 账号表里这些记录缺少 salt/hash，无法登录：${brokenAccounts.join("、")}`,
+    );
+    console.warn(`  处理：${ACCOUNTS_CLI} passwd <账号> --random 重新生成，或删掉这条记录。`);
+  }
 
   const defaultPasswordUsers = auth.findUsersWithDefaultPassword();
   if (defaultPasswordUsers.length) {

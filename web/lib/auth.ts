@@ -94,8 +94,29 @@ function hashPasswordAsync(password, salt) {
   });
 }
 
+// 账号表是给人手改的（单文件版没有管理界面，README 也让管理员直接编辑 accounts.json），
+// 而一处 JSON 写歪的代价原本是「整个服务起不来」：users 缺失或不是数组时，开机自检
+// findUsersWithDefaultPassword() 抛 TypeError；记录缺 salt/hash 时 pbkdf2 抛
+// "The \"salt\" argument must be of type string…"。两者都在 boot 路径上，现场只看到
+// 双击 exe 没反应。这里把形状收口：坏数据降级成「这个账号登不进来」，服务照常起。
+function normalizeAccounts(record) {
+  const users = Array.isArray(record && record.users) ? record.users : [];
+  return {
+    version: 1,
+    users: users.filter(
+      (user) =>
+        user && typeof user === "object" && typeof user.username === "string" && user.username,
+    ),
+  };
+}
+
 function readAccounts() {
-  return accountsCache.read();
+  return normalizeAccounts(accountsCache.read());
+}
+
+// 没有盐值与哈希的记录永远验不出正确口令；启动自检要跳过它，而不是跟着一起崩。
+function hasCredentials(user) {
+  return Boolean(user && user.salt && user.hash);
 }
 
 function writeAccounts(data) {
@@ -115,11 +136,13 @@ function findUser(username) {
 }
 
 function verifyPassword(user, password) {
+  if (!hasCredentials(user)) return false;
   return matchesHash(hashPassword(password, user.salt), user.hash);
 }
 
 // verifyPassword 的异步对应物，登录热路径走它，避免 12 万次 pbkdf2 阻塞事件循环。
 async function verifyPasswordAsync(user, password) {
+  if (!hasCredentials(user)) return false;
   return matchesHash(await hashPasswordAsync(password, user.salt), user.hash);
 }
 
@@ -164,6 +187,14 @@ async function isLeakedPasswordAsync(user) {
 function findUsersWithDefaultPassword() {
   return readAccounts()
     .users.filter((user) => isLeakedPassword(user))
+    .map((user) => user.username);
+}
+
+// 结构写坏的记录：缺 salt/hash 就永远验不出正确口令。开机时点名报出来，
+// 免得管理员以为「密码没错却登不上」是服务端故障。
+function findBrokenAccounts() {
+  return readAccounts()
+    .users.filter((user) => !hasCredentials(user))
     .map((user) => user.username);
 }
 
@@ -284,8 +315,14 @@ function writeSessionFile(session) {
     fs.mkdirSync(SESSION_DIR, { recursive: true });
     const file = sessionFilePath(session.token);
     const tmpPath = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmpPath, `${JSON.stringify(toRecord(session))}\n`, "utf8");
-    fs.renameSync(tmpPath, file);
+    try {
+      fs.writeFileSync(tmpPath, `${JSON.stringify(toRecord(session))}\n`, "utf8");
+      fs.renameSync(tmpPath, file);
+    } finally {
+      // 改名失败（磁盘满、目标被占）时 .tmp 会留在目录里，而过期清理只扫 *.json，
+      // 不顺手删掉就成了永远没人管的孤儿文件。改名成功后这里自然是空操作。
+      fs.rmSync(tmpPath, { force: true });
+    }
     sessionFileCache.delete(session.token);
   } catch (error) {
     if (!fileStoreDisabled) {
@@ -493,6 +530,7 @@ module.exports = {
   expiredCookie,
   findUser,
   findUsersWithDefaultPassword,
+  findBrokenAccounts,
   generateSalt,
   getSession,
   getSessionQuiz,

@@ -158,7 +158,57 @@ const DEFAULT_EXAM_LAYOUT = {
   essayScore: 10,
 };
 
+// examif.json 是手写的，而 layout 直接决定卷面题量与分值。四种写错法实测都是 exit 0：
+// 键名拼错（singleCont）→ 覆盖被 Object.assign 原样带过，生效的仍是默认 20 道；
+// 分值写成汉字 → sectionTotal 得 NaN，卷面上「每题 X 分」整段消失；
+// 题量写成负数 → padToCount 反向截断（-5 抽出 3 道）；写成小数 → 悄悄少抽一道。
+// 教师拿到的是抬头正确、内容错的正式试卷，比开不出卷难发现得多，所以在这里硬校验。
+const LAYOUT_TYPES = ["single", "judge", "fill", "calc", "essay"];
+const LAYOUT_MAX = 200;
+
+function normalizeLayout(rawLayout, key) {
+  const layout = Object.assign({}, DEFAULT_EXAM_LAYOUT, rawLayout || {});
+
+  for (const name of Object.keys(layout)) {
+    const known =
+      name === "school" ||
+      LAYOUT_TYPES.some((type) => name === `${type}Count` || name === `${type}Score`);
+    if (!known) {
+      throw new Error(
+        `考试配置 ${key} 的 layout 里有不认识的键：${name}。` +
+          ` 可用的键是 school 与 ${LAYOUT_TYPES.map((type) => `${type}Count/${type}Score`).join("、")}。`,
+      );
+    }
+  }
+
+  for (const type of LAYOUT_TYPES) {
+    for (const suffix of ["Count", "Score"]) {
+      const name = `${type}${suffix}`;
+      const min = suffix === "Score" ? 1 : 0;
+      const value = Number(layout[name]);
+      if (!Number.isInteger(value) || value < min || value > LAYOUT_MAX) {
+        throw new Error(
+          `考试配置 ${key} 的 layout.${name} 应为 ${min}–${LAYOUT_MAX} 的整数，` +
+            ` 实际是 ${JSON.stringify(layout[name])}。`,
+        );
+      }
+      layout[name] = value;
+    }
+  }
+
+  return layout;
+}
+
 function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFileName }) {
+  // 传错参数时在入口处说清楚，而不是等到解构 engine 时才抛「Cannot destructure property」。
+  if (!bank || !engine || !courseCode) {
+    throw new Error(
+      `createExamGenerator 需要 { bank, engine, courseCode }，实际收到 ` +
+        `bank=${Boolean(bank)} / engine=${Boolean(engine)} / courseCode=${JSON.stringify(courseCode)}。` +
+        ` 按课程出卷请走 scripts/exam-courses.ts 的 createCourseGenerator。`,
+    );
+  }
+
   const { getQuestions, pickRandomMany, normalizeQuestion, getQuestionText } = engine;
   const config = bank._config || {};
   // 专题顺序与专题名取自题库 _config，与小程序端、网页端构建脚本同源（deriveTopicOrder 单点定义）。
@@ -281,7 +331,7 @@ function createExamGenerator({ bank, engine, courseCode, fillPerTopic, defaultFi
       paperCode: record.paperCode || (DEFAULT_EXAM_LAYOUT as any).paperCode,
       targetMajor: record.targetMajor || (DEFAULT_EXAM_LAYOUT as any).targetMajor,
       // 组卷参数允许按课程覆盖（如 cv 把客观题压到 30 分），未写的字段沿用默认值。
-      layout: Object.assign({}, DEFAULT_EXAM_LAYOUT, record.layout || {}),
+      layout: normalizeLayout(record.layout, key),
       academicYear: calculateAcademicYear(yearRaw, termRaw),
       term: calculateTermLabel(termRaw),
     };
@@ -689,4 +739,5 @@ module.exports = {
   compactQuestionSections,
   createExamGenerator,
   listExamTemplates,
+  normalizeLayout,
 };

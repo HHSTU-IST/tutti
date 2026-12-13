@@ -305,13 +305,21 @@ async function withIndexLock(mutate) {
 
   for (;;) {
     let acquired = false;
+    let fd = null;
     try {
-      const fd = fs.openSync(lockPath, "wx"); // O_CREAT|O_EXCL：只有第一个进程能建成，天然的互斥
+      fd = fs.openSync(lockPath, "wx"); // O_CREAT|O_EXCL：只有第一个进程能建成，天然的互斥
       fs.writeSync(fd, String(process.pid));
-      fs.closeSync(fd);
       acquired = true;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
+    } finally {
+      // 锁文件本身就是互斥量，句柄只是用来写 pid：writeSync 抛错（磁盘满、EINTR 一类）时
+      // 不在这里关掉，每抛一次就永久泄漏一个句柄，Windows 上还会让后续删除锁文件失败。
+      if (fd !== null) {
+        try {
+          fs.closeSync(fd);
+        } catch {}
+      }
     }
     if (acquired) break;
 

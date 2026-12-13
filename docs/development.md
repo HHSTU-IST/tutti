@@ -163,10 +163,13 @@ module.exports = {
 
 - **会话默认落盘**：一个会话一个 JSON 文件，放在 `${TUTTI_DATA_DIR}/sessions/`，进程重启不掉线。多实例把 `TUTTI_DATA_DIR` 指向同一持久化目录即共用会话；每个请求都会核对文件，别处注销立即失效。权限也是每个请求按实时账号表重算的——`manage-accounts.ts courses` 改课、或把账号提为管理员，进行中的会话下一个请求就生效，无需重新登录（删号则靠 `remove` 直接吊销该用户的会话文件）。
 - 目录本身不共享时得自己接 Redis 之类共享存储，或设 `TUTTI_SESSION_STORE=memory` 退回单进程内存（重启掉线）。
+- **免登录补发的会话有总量上限（200，先进先出吊销）**：`OPEN_LOGIN` 下不带 Cookie 的请求会就地补一个会话，浏览器回传 Cookie 后不再新增，所以正常使用只有一两个文件；但 curl、探活、扫端口的流量每请求都会拿到一个新会话，不设上限就是零成本的磁盘耗尽。这里刻意不按来源 IP 复用——复用会让匿名请求继承同机上另一个程序进行中的练习，破掉「按 token 隔离」的语义（`scripts/open-login.test.ts` 与 `scripts/web-hardening.test.ts` 分别钉住这两条）。
 - **进行中的练习只在内存、且不跨实例共享**：组卷结果（含答案）不落盘（落盘会把答案写进磁盘、扩大泄露面），重启后重新组卷即可，已答题目与错题记录以浏览器端为准。代价是它在多实例轮询下会出问题——「在 A 实例组卷、判题打到 B 实例」会直接报「当前没有进行中的练习」。**本网页版按单实例设计**；若确需多实例，负载均衡必须开启会话粘滞（同一浏览器固定路由到同一实例）。启动日志与 `server.deploymentWarnings()` 会把这一点显式提示出来。
 - **上传文件落磁盘**：作业在 `${TUTTI_DATA_DIR}/uploads/`、管理员规则在 `${TUTTI_DATA_DIR}/upload-rules.json`，默认落在 `web/data`——该目录随发布一起被覆盖，线上必须把 `TUTTI_DATA_DIR` 指到持久化目录。
 - **启动记录**：每次启动都会更新 `${TUTTI_DATA_DIR}/runtime-state.json`（`firstBootAt` / `lastBootAt` / `boots`）。**登录后**访问 `GET /api/health` 会回显 `boots` 与 `firstBootAt`：重新发布后这两个值若重置，说明平台重建了数据目录，上传规则与作业其实没被保住——这是判断「目录到底持不持久」的唯一实测依据，别靠猜。未登录时该接口只回 `status` / `uptimeSec`，因为这几项合起来就是部署画像（首次上线时间、重启次数、库里开了几门课），不该白送给扫端口的人，也不该让每次探活都白读一次磁盘。
 - 会话 id 会被拼进文件名，所以读取前先卡 `^[a-f0-9]{32,128}$`，挡掉 `../` 这类路径穿越写法。
+- **静态路径先过一道解码闸再碰文件系统**：`GET /index.html%00` 曾是**无凭据的拒绝服务**——`decodeURIComponent("%00")` 正常返回 NUL 字符（它只对坏的 `%` 转义抛错），而 `fs.readFile` 对含 NUL 的路径是**同步抛** `ERR_INVALID_ARG_VALUE`、不走 error 回调，异常冒出 `http.createServer` 监听器直接把进程打死。`decodeRequestPath()` 统一做「坏转义 → `null`（对外 400/404）+ 含控制字符 → `null`」，静态文件与 `DELETE /api/uploads/:id` 共用这一个闸。单文件版走内存资产、不碰文件系统，所以同一条请求在 exe 上不崩——**不能拿 exe 的实测结果当源码部署也安全的依据**。
+- **静态资源应答带 `Cache-Control: no-cache`**：只给 `Last-Modified` 时浏览器允许启发式缓存，升级后 GUI 会继续跑旧 `app.js`，而 GUI 用的是持久化独立浏览器配置、缓存跟着配置目录活很久。`no-cache` 仍走 304 复用，代价只是每次发版后多一次条件请求。
 - **安全响应头挂在中途，不挂在路由上**：`http.createServer` 回调的第一行调用 `applySecurityHeaders(res)`，全站响应一律带上 CSP / `X-Frame-Options` / `X-Content-Type-Options` / `Referrer-Policy` / `Permissions-Policy`。之所以不给每个 `sendJson`/`writeHead` 逐个补：本文件有 7 处往外写头的地方（含登录、登出两处绕开 `sendJson` 的），靠自觉必然会漏。新增路由自动继承这些头，`setHeader` 也尊重各响应自己显式设过的同名头。CSP 是严格版、**不含 `unsafe-inline`**，前提是前端保持「样式与脚本都走同源外链」——`scripts/web-security-headers.test.ts` 把这条前提连同每条响应路径一起钉住了，想加内联脚本或 `style=` 之前先看它为什么红。
 - **绑定失败不再甩裸栈**：`startServer()` 把 listen 的 `error` 事件与非法端口的同步抛错都收敛成 rejected promise（两条退出路径都摘净 `error`/`listening` 监听器——漏摘 `listening` 会让下一次成功绑定崩在 TDZ 上），入口 `.catch` 打印一句可行动的中文原因后 `process.exit(1)`。端口/权限/地址三类常见误配分别给处置提示，见 `describeListenError()`。
 - **三道传输层时限是显式设的，不用 Node 默认值**：`requestTimeout` 1800s、`headersTimeout` 75s、`keepAliveTimeout` 65s（均可用同名 `TUTTI_*` 环境变量调）。为什么不能沿用默认：Node 的 `requestTimeout` 默认 300s，而一条 200MB 的作业上传在慢上行上光传 body 就可能超过它——`readJsonBody` 的 `TUTTI_BODY_TIMEOUT_MS` 是**空闲**超时，挡不住这种一直在慢慢吐字节的合法请求，表现就是连接被服务端从中间掐断且没有根因。另外 `headersTimeout` 必须大于 `keepAliveTimeout`，否则连接会在两次请求之间被拆、客户端随机撞 `ECONNRESET`；env 被写反时 `startServer` 会把头部时限兜到 keep-alive 之上，写坏（空串、负数、非数字）则退回默认——空串尤其阴险，`Number("")` 是 0，而 `keepAliveTimeout = 0` 在 Node 里含义是"永不超时"。取值原则与 env 通道都有回归（`scripts/web-body-timeout.test.ts`）。
@@ -219,6 +222,7 @@ GET  /api/uploads           # 自己的上传记录；管理员看全部
 导出试卷这条链路的实现要点（`web/lib/exam-export.ts`）：
 
 - **题量与分值只认模板**：请求体里的 `layout` / `singleCount` 一律忽略，否则任何人都能要一份几千题的卷子把进程拖死；要改题量请改 `templates/examif.json`。
+- **模板里的 `layout` 会硬校验**：`examif.json` 是手写的，而它直接决定卷面题量与分值。修复前四种写错法实测全部 `exit 0` 出一份「抬头正确、内容错」的正式试卷——键名拼错（`singleCont`）被 `Object.assign` 原样带过、生效的仍是默认 20 道；分值写成汉字让「每题 X 分」整段从卷面消失；题量写成负数被反向截断（`-5` 抽出 3 道）、写成小数悄悄少抽一道。现在 `normalizeLayout()` 只认 `school` 与五组 `*Count` / `*Score`，题量取 0–200 的整数（0 合法，表示该题型不出）、分值取 1–200 的整数，越界或拼错当场中文报错（`scripts/config-validation.test.ts` 同时钉住现有四门课的模板不被误伤）。
 - **卷面文本先清洗再入卷**：`courseName` / `paperCode` / `targetMajor` 来自输入框，会被剥掉控制字符、Markdown 结构记号与 `{{占位符}}` 并限长；下载文件名由服务端用「课程码-学年-学期-卷别」拼，用户输入进不了文件名。
 - **打印 HTML 自包含**：内联样式 + 常见 LaTeX 命令降级，不请求任何外部资源，机房断网也能打印与另存 PDF。纸张按 [设计文档](./design.md#word-导出格式) 的 B5 与页边距（上下 1 inch、右 2.5 cm、左 3.5 cm）来，直接打印和 pandoc 出的 Word 版分页感受一致。
 - **模板必须与课程自洽**：`templateKey` 属于哪门课由 `examif.json` 的 `courseCode` 决定，对不上直接 400（防「抬头写机器学习、文件名却是 cv」）。不传 `templateKey` 时只有「该课程恰好一份模板」才自动选定，多份模板必须显式选——按 `Object.keys` 顺序替用户挑，选错的年份和卷别很难被发现。
@@ -249,6 +253,8 @@ node scripts/manage-accounts.ts remove 张三                            # 删�
 `init` 建的两个账号是 `admin`（管理员，全部题库）与 `demo`（仅 `py`）。密码不是固定的：默认随机生成并在 `init` 时打印一次，也可以在 `init` 前用 `TUTTI_ADMIN_PASSWORD` / `TUTTI_DEMO_PASSWORD` 指定。
 
 > 账号真源是 `data/accounts.json`，CLI 与服务端读的是同一份。改课（`courses`）或改角色**不用重启、也不用重新登录**就生效：服务端每个请求都按实时账号表重算会话权限（见 [会话与运行数据](#会话与运行数据)）。`passwd` 会顺带吊销该账号已有的会话，`remove` 会直接删掉它的会话文件，所以改密/删号也是即时生效。只有代码逻辑本身的改动才需要重启服务。
+>
+> 手改这份 JSON 把形状写坏了（顶层写成数组、`users` 写成 `null`、某条记录漏掉 `salt` / `hash`）也不会再把服务打死：读取时先归一化，坏记录降级成「这个账号登不进来」，其余账号照常可用，启动日志用 `[配置错误]` 点出具体的用户名。修复前 `findUser` 会抛 `TypeError`、缺 `salt` 会让 `pbkdf2` 直接抛参数类型错，而开机自检正好读这张表，等于手滑一次服务再也起不来。
 
 #### 历史口令泄露的处置（必读）
 

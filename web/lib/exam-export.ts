@@ -73,8 +73,11 @@ function applyGrade(targetMajor, grade) {
   const major = String(targetMajor || "");
   if (!grade) return major;
   const match = major.match(/\d{4}级/);
-  const suffix = match ? major.slice(match.index + match[0].length) : "";
-  return `${grade}${suffix}`;
+  // 模板没写年份前缀时（新增课程很容易这么填）必须把专业名留着、把年级补在最前面。
+  // 原来这里 suffix 取空串，卷面「适用对象」就只剩一个孤零零的「2026级」，专业名整段消失，
+  // 而这既不报错也不明显——教师拿到的是抬头缺信息的正式试卷。
+  if (!match) return `${grade}${major}`;
+  return `${grade}${major.slice(match.index + match[0].length)}`;
 }
 
 function gradeFrom(targetMajor) {
@@ -206,7 +209,7 @@ function buildFileBaseName({ courseCode, yearRaw, termRaw, version }) {
  * 按 GUI 提交的表单出一份卷。
  * @param {{courseCode: string, templateKey: string, courseName?: string, paperCode?: string,
  *          grade?: string, targetMajor?: string, yearRaw?: number|string, termRaw?: number|string,
- *          version?: string, withAnswer?: boolean}} input
+ *          version?: string}} input
  * @returns {{baseName: string, markdown: string, answerMarkdown: string, html: string,
  *            counts: object, totalScore: number, warnings: string[], spec: object}}
  */
@@ -241,7 +244,10 @@ function buildExamPaper(input: any = {}) {
   }
 
   const generator = generatorFor(courseCode);
-  const spec = generator.loadExamSpec(templateKey);
+  // 传 effective 值而不是原始入参：上一行已经按「唯一模板自动选定」定过一份模板，
+  // 这里若再让 loadExamSpec 走它自己的「按 courseCode 找第一条」兜底，两处解析规则
+  // 就是两套——examif.json 里同一课程出现第二条记录时，卷面抬头与文件名会各说各话。
+  const spec = generator.loadExamSpec(effectiveTemplateKey);
 
   spec.courseName =
     sanitizeLabel(input.courseName, { max: MAX_COURSE_NAME, label: "课程名称" }) || spec.courseName;
