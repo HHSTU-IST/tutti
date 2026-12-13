@@ -18,7 +18,7 @@
 
 ```bash
 npm ci                    # 装 postject（打包注入用，devDependency）
-npm run build             # 生成前端产物 web/public/app.js（打包必需，缺了会直接报错）
+npm run build             # 生成前端产物 web/public/app.js（不入库；build:sea 也会按源码自动补）
 node scripts/build-sea.ts # 产出 dist/tutti-<版本>-<平台>-<架构>[.exe]
 ```
 
@@ -162,7 +162,7 @@ Get-FileHash .\tutti-1.0.0-win32-x64.exe -Algorithm SHA256
 | 症状 | 先看 |
 | --- | --- |
 | 双击 exe 一闪而过 | 用命令行跑 `tutti serve` 看输出；`启动失败: …` 那句已带根因与处置（端口占用 / 权限 / 地址不存在） |
-| 首页能开但样式脚本 404 | 说明用的是**旧包**（资产里没有 `public/app.js`）；先 `npm run build` 再重新打包 |
+| 首页能开但样式脚本 404 | 说明用的是**旧包**（资产里没有 `public/app.js`）；现在打包前会自动按 `app.ts` 补建，仍出现这行就是补建失败（目录只读或权限不够），手工跑 `npm run build` 再重新打包 |
 | 登录 403「已公开的默认密码」 | 该账号还在用泄露过的口令，`tutti accounts passwd <账号> --random` |
 | 一个账号都登不上 | 没跑过 `tutti accounts init`，或 `TUTTI_DATA_DIR` 指到了别的目录导致读的是另一份账号表（`tutti version` 会打印当前数据目录） |
 | 重启后学员作业丢了 | 数据目录在只读位置或随分发目录被覆盖，用 `TUTTI_DATA_DIR` 指到固定可写目录 |

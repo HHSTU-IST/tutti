@@ -31,13 +31,13 @@
 - **题库**: `data/topic-*.ts`（纯数据），全部内置于同一小程序 / 网页端；结构符合 `types/quiz-bank.ts`
 - **运行开关**: 小程序 `services/runtime-config.ts` 按环境自动选开发 / 生产配置；本地测试开关 `data/access.ts` 只在开发配置生效，生产开通由后台 `agents` 决定
 - **用户数据库**: 微信云数据库集合 `user_profiles`；作业上传直传云存储，记录写集合 `homework_uploads`（`services/homework.ts`，开关 `enableHomeworkUpload`）
-- **Node**: 统一要求 ≥ 22.6.0（`web/package.json` 的 `engines`；常量与比较逻辑在 `web/lib/node-version.ts`，服务启动时会打印实际版本）。22.6.0 起内置 TS 类型剥离，Node 侧零构建，运行期不需要 `npm install`；`npm install` 提供 tsc 类型检查与 docx 构建依赖。浏览器 `web/public/app.ts` 与云函数 `cloudfunctions/login/index.ts` 的 `.js` 产物由 `npm run build` 生成。这两个 `.js` 不是残留，也不能改名成 `.ts`：浏览器与云函数运行时只加载 `.js`（`web/public/index.html` 引 `/app.js`，`cloudfunctions/login/package.json` 的 `main` 是 `index.js`）。
+- **Node**: 统一要求 ≥ 22.6.0（`web/package.json` 的 `engines`；常量与比较逻辑在 `web/lib/node-version.ts`，服务启动时会打印实际版本）。22.6.0 起内置 TS 类型剥离，Node 侧零构建，运行期不需要 `npm install`；`npm install` 提供 tsc 类型检查与 docx 构建依赖。浏览器 `web/public/app.ts` 与云函数 `cloudfunctions/login/index.ts` 的 `.js` 产物由 `npm run build` 生成。这两个 `.js` 不是残留，也不能改名成 `.ts`：浏览器与云函数运行时只加载 `.js`（`web/public/index.html` 引 `/app.js`，`cloudfunctions/login/package.json` 的 `main` 是 `index.js`）。但**入库策略不同**：`login/index.js` 入库，因为微信开发者工具是把整个目录打包上传、云端不会替你跑构建；`app.js` **不入库**，它是 1100 多行的机器产物，跟着 `app.ts` 提交既会在评审里盖住真实 diff，又留着「改了 `.ts` 忘了重跑 build、仓库里那份其实是旧的」这个窗口——线上表现是界面行为对不上源码，最难查。缺了它不是死路：`npm run build` 能补，源码部署起服务与 `npm run build:sea` 打包前也各会按 mtime 自动补一次（`TUTTI_AUTO_BUILD=0` 可关掉，给只读挂载之类的场合）。
 
-`npm run typecheck` 用两份配置检查全部 `.ts` 文件：`tsconfig.json` 严格检查小程序侧，`tsconfig.node.json` 检查 Node 侧（放宽 `noImplicitAny`/`strictNullChecks`，因为源码从 JS 迁移而来；`types/node-extensions.d.ts` 集中声明 `Error.status` 等动态字段）。改完 `.ts` 源码必须重跑 `npm run build` 并提交 `.js` 产物——CI 会用 `git diff --exit-code` 校验两者一致。CI 还会安装 pandoc，让 docx 产物测试真正执行；本地没装 pandoc 时该测试会跳过。这份清单与入库的 `.js` 由 `scripts/js-artifacts.test.ts` 守着：多出手写 `.js`、产物没登记进 `TARGETS`、或新增产物忘了补进 CI 的 `git diff` 校验，都会在这一步报错。
+`npm run typecheck` 用两份配置检查全部 `.ts` 文件：`tsconfig.json` 严格检查小程序侧，`tsconfig.node.json` 检查 Node 侧（放宽 `noImplicitAny`/`strictNullChecks`，因为源码从 JS 迁移而来；`types/node-extensions.d.ts` 集中声明 `Error.status` 等动态字段）。改完 `.ts` 源码要重跑 `npm run build`；其中**入库的那份产物**（现在只剩 `cloudfunctions/login/index.js`）CI 会用 `git diff --exit-code` 校验它与真源一致，不入库的 `web/public/app.js` 由构建现场补出。这份清单与入库的 `.js` 由 `scripts/js-artifacts.test.ts` 守着：多出手写 `.js`、产物没登记进 `TARGETS`、入库的产物忘了补进 CI 的 `git diff` 校验、或不入库的产物没写进 `.gitignore`，都会在这一步报错。CI 还会安装 pandoc，让 docx 产物测试真正执行；本地没装 pandoc 时该测试会跳过。
 
 `scripts/`、`web/`、`cloudfunctions/` 三个目录各自还有一个只有几行的 `tsconfig.json`，内容是 `extends` 根部的 `tsconfig.node.json`。**它们不是冗余，删掉编辑器就会红**：Node 侧源码写的是 CommonJS（`require` + `module.exports`，文件里没有 `import`/`export` 语法），TypeScript 判定「是不是模块」只看有没有 ESM 语法，所以这类文件在没有 `"moduleDetection": "force"` 的工程里会被当成**全局脚本**，几十个文件的顶层 `const` / `function` 互相「重复声明」。`tsconfig.node.json` 正是为此才带 `moduleDetection: force`，但那是个非标准文件名——编辑器的 TS 服务只沿目录向上找名叫 `tsconfig.json` 的文件，且只认它 `include` 覆盖到的路径。于是命令行全绿、编辑器里 `scripts/exam-courses.ts` 等 44 个文件报 334 条错。这三个影子配置的作用就一个：让编辑器把 Node 侧文件归到与命令行同一份配置。`data/topic-*.ts` 同理但**没有**加影子配置——`data/access.ts` 是被根部严格工程刻意包含的，加 `data/tsconfig.json` 会改变它在编辑器里归属哪份配置。
 
-仓库根有一份 `.gitattributes`（`* text=auto eol=lf`，图片与 `templates/*.docx` 标 `binary`），用来钉死入库行尾。它跟上一段一样不是装饰：`app.js` / `index.js` 是 `npm run build` 以 LF 写出的**入库产物**，而开发机上 `core.autocrlf=true` 会在 checkout 时把它们改写成 CRLF——实测移除该文件后重新 checkout，`web/public/app.js` 从 23093 字节 / 0 处 CRLF 变成 23865 字节 / 772 处 CRLF，必须再跑一次 build 才恢复。有了它，Windows 与 Linux CI 拿到的产物字节一致，`git diff --exit-code` 不会因为纯行尾差异假红。
+仓库根有一份 `.gitattributes`（`* text=auto eol=lf`，图片与 `templates/*.docx` 标 `binary`），用来钉死入库行尾。它跟上一段一样不是装饰：`cloudfunctions/login/index.js` 是 `npm run build` 以 LF 写出的**入库产物**，而开发机上 `core.autocrlf=true` 会在 checkout 时把它改写成 CRLF——同一现象早先在 `web/public/app.js` 上实测过：移除 `.gitattributes` 后重新 checkout，该文件从 23093 字节 / 0 处 CRLF 变成 23865 字节 / 772 处 CRLF，必须再跑一次 build 才恢复（该产物现已不入库，但 `app.ts` 的行尾同样靠这份配置钉住）。有了它，Windows 与 Linux CI 拿到的产物字节一致，`git diff --exit-code` 不会因为纯行尾差异假红。
 
 ## 目录结构
 
@@ -232,7 +232,7 @@ GET  /api/uploads           # 自己的上传记录；管理员看全部
 - **上传跨端不互通**：网页版的作业在 `${TUTTI_DATA_DIR}/uploads/`，小程序的在微信云存储 + `homework_uploads` 集合，两边各自查看、各自删除（网页版走 `DELETE /api/uploads/:id`，小程序在页面上删），管理员看不到另一边。
 - **上传规则不跨端同步**：网页端的规则存在服务端，小程序读不到，用的是 `services/upload-rules.ts` 里的内嵌副本——改一边不影响另一边（一致性靠 `scripts/miniprogram-homework.test.ts` 兜着）。
 - **题型仅单/判/填**：判题引擎只覆盖这三种，新增题型需同时改 `services/quiz-engine.ts`、`web/lib/engine.ts` 与 `web/lib/banks.ts`（可抽取的 `TYPES` 在那里）。
-- **前端视图状态写进 URL**：`?view=course|topics|quiz|summary|export&course=<id>&topic=<key>&count=<n>&type=<t>`，由 `web/public/app.ts` 的 `show()` / `restoreFromUrl()` 维护（编译产物 `app.js` 由 `npm run build` 生成）；改视图切换逻辑时要同步这两处。导出页只把「选了哪门课」写进 URL，卷面文本不进地址栏。
+- **前端视图状态写进 URL**：`?view=course|topics|quiz|summary|export&course=<id>&topic=<key>&count=<n>&type=<t>`，由 `web/public/app.ts` 的 `show()` / `restoreFromUrl()` 维护（编译产物 `app.js` 由 `npm run build` 生成、不入库）；改视图切换逻辑时这两处仍是同一份真源，只改 `.ts` 即可。导出页只把「选了哪门课」写进 URL，卷面文本不进地址栏。
 - **备份**：定期备份 `data/accounts.json`（账号与课程权限）与整个 `TUTTI_DATA_DIR`（会话、上传规则、作业文件）。
 
 ### 账号管理

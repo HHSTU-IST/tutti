@@ -99,6 +99,7 @@ TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.ts
 ```
 
 - **`web/` 与 `data/` 要在一起**：服务运行期读 `../data/topic-*.ts` 与 `../data/accounts.json`，部署时带上整个仓库（或至少保持这两个目录的相对位置）。
+- **前端产物不入库**：`web/public/app.js` 由 `npm run build` 从 `app.ts` 生成。源码部署直接起服务时，缺了或比源码旧会自动补一次（进程要能写自己的 `web/public/`）；只读挂载、或不允许服务进程写应用目录的部署，设 `TUTTI_AUTO_BUILD=0` 并在发布前把产物放好——否则首页能开、样式脚本 404。
 - **本网页版按单实例设计**：登录会话可落盘共享，但「进行中的练习」（组卷答案、判题进度）只在单个进程内存里、不跨实例共享。多实例轮询会让答题中途报「没有进行中的练习」；确需横向扩容时，请在反向代理上开启**会话粘滞**（同一浏览器固定打到同一实例）。
 - **数据持久化**：默认 `web/data` 在应用目录里，更新代码时容易被覆盖。用 `TUTTI_DATA_DIR` 指到应用目录之外，再登录后访问 `GET /api/health` 复核（重启后 `dataDirBoots` 累加、`dataDirFirstBootAt` 不变即正常；未登录时该接口只回 `status` / `uptimeSec`，不给部署画像）。
 - **安全响应头**：所有响应（含静态资源、API、错误页）统一带 `Content-Security-Policy`（`default-src 'self'`，无 `unsafe-inline`）、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`、`Permissions-Policy`。前端不得再加内联脚本 / 内联 `style=` 属性，否则会被 CSP 拦掉——需要内联时改文件，不要用 `unsafe-inline` 打开口子。
@@ -149,7 +150,7 @@ TUTTI_DATA_DIR=/var/lib/tutti PORT=3000 HOST=0.0.0.0 node web/server.ts
 
 ```bash
 npm ci
-npm run build              # 前端产物要先进快照，缺了打包会直接失败
+npm run build              # 前端产物要先进快照（app.js 不入库，打包前也会自动补）
 node scripts/build-sea.ts  # → dist/tutti-<版本>-<平台>-<架构>[.exe]
 ./dist/tutti-<...>                 # 起服务并自动开应用窗口，默认 http://localhost:3000
 ./dist/tutti-<...> gui             # 强制开窗口（等价 serve --open）

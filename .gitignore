@@ -46,3 +46,7 @@ web/data/upload-rules.json
 web/data/uploads/
 web/data/sessions/
 web/data/runtime-state.json
+
+# 前端产物：由 npm run build 从 web/public/app.ts 生成，服务启动与打包前会自动补建，因此不入库。
+# 云函数产物 cloudfunctions/login/index.js 仍然入库——微信开发者工具是整目录上传、云端不跑构建。
+web/public/app.js

@@ -955,6 +955,30 @@ function startServer(options: any = {}) {
   const port = options.port ?? PORT;
   const host = options.host ?? HOST;
 
+  // 源码部署下前端产物 `web/public/app.js` 不入库（理由见 scripts/build-runtime-assets.ts 顶部），
+  // 缺了或比 `app.ts` 旧就在这里补一次：clone 完直接起服务也是完整界面，不会白屏。
+  // 单文件版走内存资产、exe 所在目录常常只读，因此不碰文件系统；
+  // 只读挂载的部署或不允许服务进程写源码目录的场合，设 `TUTTI_AUTO_BUILD=0` 关掉。
+  if (!packaged.PACKAGED) {
+    try {
+      const rebuilt = require("../scripts/build-runtime-assets.ts").ensureRuntimeAssets();
+      if (rebuilt.length) {
+        console.log(`[前端产物] 已按源码重新生成：${rebuilt.join("、")}`);
+      }
+    } catch (error) {
+      console.warn(
+        `[前端产物] 自动生成失败，界面脚本可能 404（跑一次 npm run build 即可）：${error.message}`,
+      );
+    }
+    // 关着自动构建（或构建失败）时也要说清楚，否则现场只看到「首页能开、样式脚本 404」，
+    // 症状和旧包一模一样，容易往打包环节去查。
+    if (!fs.existsSync(path.join(__dirname, "public", "app.js"))) {
+      console.warn(
+        "[前端产物] web/public/app.js 不存在，界面会缺脚本与样式：跑 npm run build 补齐。",
+      );
+    }
+  }
+
   // 三道时限设在实例上而不是只写默认值：取值理由见文件上方注释。
   // headersTimeout 兜一层「必须大于 keepAliveTimeout」——两个 env 被写反时，
   // Node 会在两次请求之间拆连接，客户端只看到随机的 ECONNRESET，这种问题在线上极难归因。

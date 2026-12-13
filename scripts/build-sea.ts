@@ -322,6 +322,10 @@ function writeAssets(courseIds) {
     assets[key] = staged;
   };
 
+  // 前端产物不入库（理由见 scripts/build-runtime-assets.ts 顶部），打包前先按源码补一次：
+  // 忘了跑 npm run build 就出包，等于发一份「行为跟仓库源码对不上」的 exe，是最难被发现的一类事故。
+  require("./build-runtime-assets.ts").ensureRuntimeAssets();
+
   PUBLIC_FILES.forEach((file) => {
     const source = path.join(ROOT, "web", "public", file);
     if (!fs.existsSync(source)) {

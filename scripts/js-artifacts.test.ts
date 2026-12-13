@@ -7,7 +7,11 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
-const { TARGETS } = require("./build-runtime-assets.ts");
+const { TARGETS, ensureRuntimeAssets } = require("./build-runtime-assets.ts");
+
+// 产物里有一部分不入库（见 .gitignore），干净 clone 上单跑本文件时先补出来，
+// 否则下面「产物非空」报的是找不到文件，而不是真的一致性问题。
+ensureRuntimeAssets();
 
 // build-runtime-assets.ts 是 CJS 导出，require 回来的 TARGETS 没有类型声明，
 // 先逐项收成 string，否则下面 .replace() 会被判成 unknown。
@@ -20,6 +24,16 @@ const LOCAL_DIRS = /^(?:_site|dist|miniprogram_npm|performance|\.tmp[^/]*|web\/d
 
 function gitList(args) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
+}
+
+// git check-ignore 的退出码就是答案：0 被忽略、1 没被忽略（非 0 会抛错，正好走 catch）。
+function isIgnored(file) {
+  try {
+    execFileSync("git", ["check-ignore", "-q", file], { cwd: ROOT, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 test("入库的 .js 只能是构建产物", () => {
@@ -43,7 +57,12 @@ test("TARGETS 两端文件都存在，产物非空", () => {
   }
 });
 
-test("CI 的产物一致性校验覆盖 TARGETS 全集", () => {
+test("入库的产物全部被 CI 的一致性校验覆盖", () => {
+  // 不变式是「**入库**的产物必须有 git diff 门禁」，不是「TARGETS 里每个产物都必须入库」：
+  // web/public/app.js 已改为不入库（服务启动与打包前会按源码自动补建），它没有提交副本，
+  // 也就没有「提交的产物和真源不一致」可校验，硬要它出现在 ci.yml 里反而会让 CI 空跑。
+  // 反过来，新加的产物如果既入了库又忘了进 ci.yml，仍然会在这里红。
+  const tracked = new Set(gitList(["ls-files", "-z"]).filter((file) => ARTIFACTS.has(file)));
   const wf = fs.readFileSync(path.join(ROOT, ".github", "workflows", "ci.yml"), "utf8");
   const checked = new Set();
   for (const line of wf.split(/\r?\n/)) {
@@ -55,10 +74,21 @@ test("CI 的产物一致性校验覆盖 TARGETS 全集", () => {
         .forEach((f) => checked.add(f));
   }
   assert.deepEqual(
-    [...ARTIFACTS].sort(),
+    [...tracked].sort(),
     [...checked].sort(),
-    "新增 TARGETS 要同步补进 ci.yml 的 git diff 校验，否则该产物失去与真源的一致性门禁",
+    "入库的产物要同步补进 ci.yml 的 git diff 校验，否则它失去与真源的一致性门禁",
   );
+});
+
+test("不入库的产物必须被 gitignore 覆盖", () => {
+  // 这条只在「产物不入库」的路线上有意义：漏写 ignore，谁本地跑一次 build 就会把上千行
+  // 机器产物带进下一个提交——正是这次改动想消掉的东西。
+  const tracked = new Set(gitList(["ls-files", "-z"]));
+  for (const [, out] of PAIRS) {
+    if (!tracked.has(out)) {
+      assert.ok(isIgnored(out), `${out} 既没入库也没写进 .gitignore，跑一次 build 就会被误提交`);
+    }
+  }
 });
 
 test("没有游离的 .js（未入库也未被忽略）", () => {

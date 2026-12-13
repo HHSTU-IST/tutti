@@ -7,6 +7,10 @@ const path = require("path");
 // 不用等浏览器里点出白屏。
 const PUBLIC_DIR = path.join(__dirname, "../web/public");
 
+// 本文件读的是产物文本，而 app.js 不入库（见 scripts/build-runtime-assets.ts 顶部）：
+// 干净 clone 上单跑这个文件时先按源码补出来，否则报的是「找不到文件」而不是真正的不一致。
+require("./build-runtime-assets.ts").ensureRuntimeAssets();
+
 function readPublicFile(name) {
   return fs.readFileSync(path.join(PUBLIC_DIR, name), "utf8");
 }
