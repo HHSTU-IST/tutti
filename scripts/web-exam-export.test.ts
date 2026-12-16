@@ -339,6 +339,27 @@ test("接口（学员）：未开通的题库不能出卷，候选里也不出�
   assert.equal(wrongMethod.status, 404, "导出只挂 POST");
 });
 
+test("出卷接口：服务端故障不回显内部路径，用户句错仍照常回中文原因", () => {
+  const { examApiError } = require("../web/server.ts");
+  const internal = new Error("ENOENT: D:\\secret\\templates\\examif.json");
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const failed = examApiError(internal);
+    assert.equal(failed.status, 500);
+    assert.equal(failed.payload.error.includes("D:\\secret"), false);
+    assert.equal(failed.payload.error.includes("ENOENT"), false);
+
+    const userError = new Error("年级无法识别：大三");
+    userError.status = 400;
+    const rejected = examApiError(userError);
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.payload.error, "年级无法识别：大三");
+  } finally {
+    console.error = original;
+  }
+});
+
 test("资产态：templates 与题库都来自快照资产时仍能出卷", () => {
   const assetDir = path.join(tempDir, "assets");
   fs.mkdirSync(path.join(assetDir, "templates"), { recursive: true });

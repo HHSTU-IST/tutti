@@ -13,7 +13,12 @@ const INDEX_PATH = () => path.join(UPLOADS_DIR, "index.json");
 // 默认规则只有一份真源：services/upload-rules.ts（小程序侧也用它）。
 // 值由 TS 模块给出，这里不再内嵌副本——改默认值两端同时生效，无需同步。
 // services/upload-rules.ts 是 ESM 风格 TS，Node 22.6+ 可直接 require。
-const DEFAULT_RULES = require("../../services/upload-rules.ts").defaultUploadRules();
+const {
+  defaultUploadRules,
+  checkUploadFile,
+  MAX_FILENAME_CHARS,
+} = require("../../services/upload-rules.ts");
+const DEFAULT_RULES = defaultUploadRules();
 
 const MAX_SIZE_LIMIT_MB = 200;
 
@@ -54,11 +59,6 @@ function readRules() {
   const cached = rulesCache.read();
   return cached === undefined ? Object.assign({}, DEFAULT_RULES) : cached;
 }
-
-// 文件名长度上限：ReDoS 的燃料是「足够长的输入」，先给文件名封顶，既挡掉明显的超长投毒，
-// 也把任何漏网模式的回溯规模约束在一个很小的范围内。真实作业文件名远小于此（默认规则里
-// 是 学号_姓名_课程代码），200 字符足够宽松。
-const MAX_FILENAME_CHARS = 200;
 
 // 从 src[i]（应为 "["）跳过整个字符类，返回 "]" 之后的下标。字符类里的 + * ? 等都是字面量，
 // 不能当量词看，否则默认规则里的 [^_\/]+ 会被误判。
@@ -117,6 +117,27 @@ function bodyHasOpenQuantifier(body) {
   return false;
 }
 
+// body 顶层是否有 "|" 分支。被反复量化的分组里若还有分支，(a|a)+ 这类模式会在
+// 长输入上指数回溯；嵌套分组与字符类里的 "|" 只是字面量，不算分支。
+function bodyHasAlternation(body) {
+  let depth = 0;
+  for (let i = 0; i < body.length; i += 1) {
+    const c = body[i];
+    if (c === "\\") {
+      i += 1;
+      continue;
+    }
+    if (c === "[") {
+      i = skipCharClass(body, i) - 1;
+      continue;
+    }
+    if (c === "(") depth += 1;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (c === "|" && depth === 0) return true;
+  }
+  return false;
+}
+
 // 紧跟在 ")" 之后的量词是否为无界（*、+、{m,}）。
 function groupIsQuantifiedOpenEnded(src, closeIdx) {
   const rest = src.slice(closeIdx + 1);
@@ -141,9 +162,10 @@ function isReDoSProne(src) {
     const closeIdx = findMatchingParen(src, i);
     if (closeIdx < 0) continue;
 
+    const body = src.slice(i + 1, closeIdx);
     if (
       groupIsQuantifiedOpenEnded(src, closeIdx) &&
-      bodyHasOpenQuantifier(src.slice(i + 1, closeIdx))
+      (bodyHasOpenQuantifier(body) || bodyHasAlternation(body))
     ) {
       return true;
     }
@@ -218,41 +240,9 @@ function describeRules(rules) {
   });
 }
 
+// 网页端与小程序端共用同一份校验；文件名长度上限也由那边统一提供。
 function checkFile(fileName, sizeBytes, rules) {
-  const name = String(fileName || "");
-  const base = path.basename(name);
-
-  // 只接受纯文件名，挡掉 ../ 和路径分隔符这类写法。
-  if (!base || base !== name || base === "." || base === "..") {
-    return { ok: false, error: "文件名不合法" };
-  }
-
-  const extension = path.extname(base).toLowerCase();
-  if (!rules.allowedExtensions.includes(extension)) {
-    return {
-      ok: false,
-      error: `不支持的文件格式 ${extension || "（无扩展名）"}，仅允许 ${rules.allowedExtensions.join("、")}`,
-    };
-  }
-
-  const size = Number(sizeBytes) || 0;
-  if (size > rules.maxSizeMb * 1024 * 1024) {
-    return { ok: false, error: `文件超过 ${rules.maxSizeMb} MB 上限` };
-  }
-
-  // 先给长度封顶，再跑正则：即便某个危险模式漏过了静态检测，回溯规模也被这个上限钉死在小范围。
-  if (base.length > MAX_FILENAME_CHARS) {
-    return { ok: false, error: `文件名过长（最多 ${MAX_FILENAME_CHARS} 个字符）` };
-  }
-
-  if (rules.filenamePattern && !new RegExp(rules.filenamePattern).test(base)) {
-    return {
-      ok: false,
-      error: rules.filenameHint ? `文件名不符合要求：${rules.filenameHint}` : "文件名不符合要求",
-    };
-  }
-
-  return { ok: true, error: "", extension, safeName: base.replace(/[\\/:*?"<>|\s]+/g, "_") };
+  return checkUploadFile(fileName, sizeBytes, rules);
 }
 
 function readIndex() {

@@ -896,7 +896,8 @@ async function restoreFromUrl() {
   const count = Number(params.get("count"));
   const type = params.get("type");
 
-  if (Number.isInteger(count) && count > 0) state.count = count;
+  // 服务端把题量收在 100；深链也要同步收口，否则 URL 写 9999 时 chip 全不亮、实际只出 100 题。
+  if (Number.isInteger(count) && count > 0) state.count = Math.min(count, 100);
   if (type && TYPE_LABELS[type]) state.type = type;
 
   if (view === "export") {

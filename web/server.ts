@@ -577,10 +577,18 @@ function handleExamExport(session, body) {
     const paper = examExport.buildExamPaper({ ...body, courseCode: courseId });
     return { status: 200, payload: { ok: true, ...paper } };
   } catch (error) {
-    // ExamExportError 带 status（400），其余是仓库/模板本身的问题（如单文件缺资产）→ 500。
-    const status = Number.isInteger(error.status) ? error.status : 500;
-    return { status, payload: { error: error.message } };
+    return examApiError(error);
   }
+}
+
+// 用户输入有问题（ExamExportError 带 status）就把中文原因回给浏览器；其余是服务端自己的
+// 配置/资产故障，只写日志、不把原始 message 回出去——它常带部署机绝对路径。
+function examApiError(error) {
+  if (Number.isInteger(error && error.status)) {
+    return { status: error.status, payload: { error: error.message } };
+  }
+  console.error(`出卷失败：${error && error.message ? error.message : error}`);
+  return { status: 500, payload: { error: "服务端出卷失败，原因已写入服务日志。" } };
 }
 
 async function handleApi(req, res, pathname, body) {
@@ -1073,5 +1081,6 @@ module.exports = {
   readJsonBody,
   deploymentWarnings,
   describeListenError,
+  examApiError,
   readPackagedInfo,
 };

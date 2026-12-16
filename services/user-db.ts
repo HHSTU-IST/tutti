@@ -1,5 +1,6 @@
 import { AgentAccessMap, AgentKind } from "./purchase";
 import { RUNTIME_CONFIG } from "./runtime-config";
+import { enqueueCloudWrite } from "./write-queue";
 import type { WrongQuestionEntry } from "../types/quiz-bank";
 
 /**
@@ -94,7 +95,18 @@ export async function saveQuizSnapshot(
   },
 ): Promise<void> {
   if (!wechatOpenId || !canUseCloudDatabase()) return;
+  return enqueueCloudWrite(() => writeQuizSnapshot(wechatOpenId, agent, snapshot));
+}
 
+async function writeQuizSnapshot(
+  wechatOpenId: string,
+  agent: AgentKind,
+  snapshot: {
+    stats: AnswerStats;
+    topicDone: Record<string, number>;
+    wrongQuestions: WrongQuestionRecord[];
+  },
+): Promise<void> {
   const profile = await getOrCreateUserProfile(wechatOpenId, {});
   if (!profile) return;
 
@@ -120,7 +132,10 @@ export async function saveQuizSnapshot(
 
 export async function resetQuizSnapshot(wechatOpenId: string, agent: AgentKind): Promise<void> {
   if (!wechatOpenId || !canUseCloudDatabase()) return;
+  return enqueueCloudWrite(() => writeResetSnapshot(wechatOpenId, agent));
+}
 
+async function writeResetSnapshot(wechatOpenId: string, agent: AgentKind): Promise<void> {
   const profile = await getOrCreateUserProfile(wechatOpenId, {});
   if (!profile) return;
 

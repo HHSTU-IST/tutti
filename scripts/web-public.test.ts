@@ -44,6 +44,11 @@ test("label 与 aria-labelledby 指向的 id 都存在", () => {
   assert.deepEqual(dangling, [], `指向了不存在的 id：${dangling.join("、")}`);
 });
 
+test("深链题量与服务端上限一致", () => {
+  const source = fs.readFileSync(path.join(PUBLIC_DIR, "app.ts"), "utf8");
+  assert.match(source, /state\.count = Math\.min\(count, 100\)/);
+});
+
 test("错误提示走内联提示，不再用 alert()", () => {
   const js = readPublicFile("app.js");
   assert.equal(/(^|[^.\w])alert\(/.test(js), false, "错误应内联显示并带 aria-live，不要用 alert()");

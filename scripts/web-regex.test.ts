@@ -19,7 +19,7 @@ const { DEFAULT_RULES, isReDoSProne, normalizeRules, checkFile, MAX_FILENAME_CHA
 // ---- 静态复杂度检测 ----
 
 test("识别典型灾难性回溯：量词套量词", () => {
-  ["(a+)+", "(\\w+)+", "(a*)*", "(.*)+x", "^(a+)+$", "(x+x+)+y"].forEach((p) => {
+  ["(a+)+", "(\\w+)+", "(a*)*", "(.*)+x", "^(a+)+$", "(x+x+)+y", "(a|a)+$", "(a|aa)+$"].forEach((p) => {
     assert.equal(isReDoSProne(p), true, `${p} 应被判为 ReDoS`);
   });
 });

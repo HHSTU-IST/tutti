@@ -29,13 +29,16 @@ export function describeUploadRules(rules: UploadRules): {
   };
 }
 
+/** 文件名长度上限：ReDoS 的燃料是长输入，两端都先封顶再跑管理员配置的正则。 */
+export const MAX_FILENAME_CHARS = 200;
+
 /**
- * 上传前先在本机校验：报错要具体到「哪种格式不允许 / 文件名该怎么写」，而不是笼统的「上传失败」。
+ * 上传校验的唯一实现：网页端在服务端调它，小程序在上传前调它。
  *
- * 网页端这道校验在服务端（改前端绕不过）；小程序是直传云存储，客户端这道就是唯一一道，
- * 所以规则与文案都跟 `web/lib/upload-rules.ts` 的 `checkFile` 保持一致。
+ * 用 lastIndexOf 而不是 path.extname：小程序里没有 path 模块；纯文件名下两者的边界行为一致
+ * （`.pdf` 这种「只有扩展名」的名字算无扩展名）。
  */
-export function checkHomeworkFile(
+export function checkUploadFile(
   fileName: string,
   sizeBytes: number,
   rules: UploadRules,
@@ -48,8 +51,6 @@ export function checkHomeworkFile(
     return { ok: false, error: "文件名不合法", extension: "", safeName: "" };
   }
 
-  // 用 lastIndexOf 而不是 path.extname：小程序里没有 path 模块，且两者的边界行为要一致
-  // （`.pdf` 这种「只有扩展名」的名字算无扩展名）。
   const dotIndex = base.lastIndexOf(".");
   const extension = dotIndex > 0 ? base.slice(dotIndex).toLowerCase() : "";
 
@@ -72,6 +73,15 @@ export function checkHomeworkFile(
     };
   }
 
+  if (base.length > MAX_FILENAME_CHARS) {
+    return {
+      ok: false,
+      error: `文件名过长（最多 ${MAX_FILENAME_CHARS} 个字符）`,
+      extension,
+      safeName: base,
+    };
+  }
+
   if (rules.filenamePattern && !new RegExp(rules.filenamePattern).test(base)) {
     return {
       ok: false,
@@ -85,9 +95,18 @@ export function checkHomeworkFile(
     ok: true,
     error: "",
     extension,
-    // 落进云存储前把非法字符换成下划线，避免存储路径里出现奇怪字符。
+    // 落盘 / 落云存储前把非法字符换成下划线，避免路径里出现奇怪字符。
     safeName: base.replace(/[\\/:*?"<>|\s]+/g, "_"),
   };
+}
+
+/** 小程序侧入口：规则与校验逻辑都和网页端共用，不再各留一份副本。 */
+export function checkHomeworkFile(
+  fileName: string,
+  sizeBytes: number,
+  rules: UploadRules,
+): UploadCheckResult {
+  return checkUploadFile(fileName, sizeBytes, rules);
 }
 
 /** 文件大小的可读文本，与网页端列表里的写法保持一致（1 MB 以上用 MB）。 */

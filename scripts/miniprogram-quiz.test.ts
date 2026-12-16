@@ -201,6 +201,11 @@ function wxmlFiles() {
     .filter((file) => fs.existsSync(file));
 }
 
+test("重置失败会回滚界面，不让用户以为云端记录已清空", () => {
+  const source = fs.readFileSync(path.join(APP_DIR, "pages/quiz/quiz.ts"), "utf8");
+  assert.match(source, /resetQuizSnapshot[\s\S]*catch\(async[\s\S]*loadPurchasedAgent\(\)/);
+});
+
 // bindtap 等事件绑定的处理函数存在性由 miniprogram-release.test.ts 守，
 // 这里只守「改了 data 字段名、忘了改 wxml」这类只在真机上才暴露的错误。
 test("页面 wxml 引用的变量都在页面 ts 的 data 里声明", () => {

@@ -587,11 +587,11 @@ Page<QuizData, QuizPageInstance>({
     });
     this.updateComputedViewState();
 
-    void resetQuizSnapshot(this.wechatOpenId, this.data.kind).catch(() => {
-      wx.showToast({
-        title: "重置失败，稍后再试",
-        icon: "none",
-      });
+    // 界面先清零是为了即时反馈；云端写失败就重新拉一次 profile 把界面恢复回去，
+    // 否则学员会以为已经重置成功，下次进来旧错题又冒出来。
+    void resetQuizSnapshot(this.wechatOpenId, this.data.kind).catch(async () => {
+      wx.showToast({ title: "重置失败，已恢复原有记录", icon: "none" });
+      await this.loadPurchasedAgent();
     });
   },
 
