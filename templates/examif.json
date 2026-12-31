@@ -1,0 +1,123 @@
+{
+  "machine-learning": {
+    "yearRaw": 2025,
+    "termRaw": 2,
+    "versionRaw": "A",
+    "courseCode": "ai-ml",
+    "courseName": "机器学习概论",
+    "paperCode": "010822405",
+    "targetMajor": "2024级普本智能科学与技术"
+  },
+  "computer-vision": {
+    "yearRaw": 2027,
+    "termRaw": 1,
+    "versionRaw": "A",
+    "courseCode": "ai-cv",
+    "courseName": "图像处理与识别",
+    "paperCode": "010822409",
+    "targetMajor": "2024级普本智能科学与技术",
+    "layout": {
+      "singleCount": 10,
+      "judgeCount": 10,
+      "fillCount": 10,
+      "calcCount": 4,
+      "calcScore": 10
+    }
+  },
+  "data-structures": {
+    "yearRaw": 2026,
+    "termRaw": 1,
+    "versionRaw": "A",
+    "courseCode": "408-al",
+    "courseName": "数据结构与算法",
+    "paperCode": "待填写",
+    "targetMajor": "2024级普本智能科学与技术",
+    "layout": {
+      "singleCount": 30,
+      "singleScore": 1.5,
+      "judgeCount": 10,
+      "judgeScore": 1.5,
+      "fillCount": 0,
+      "calcCount": 0,
+      "essayCount": 4,
+      "essayScore": 10
+    }
+  },
+  "python-programming": {
+    "yearRaw": 2026,
+    "termRaw": 1,
+    "versionRaw": "A",
+    "courseCode": "py",
+    "courseName": "Python 程序设计",
+    "paperCode": "待填写",
+    "targetMajor": "2024级普本智能科学与技术",
+    "layout": {
+      "singleCount": 20,
+      "singleScore": 2,
+      "judgeCount": 10,
+      "judgeScore": 2,
+      "fillCount": 10,
+      "fillScore": 3,
+      "calcCount": 0,
+      "essayCount": 2,
+      "essayScore": 5
+    }
+  },
+  "computer-networks": {
+    "yearRaw": 2026,
+    "termRaw": 1,
+    "versionRaw": "A",
+    "courseCode": "408-nw",
+    "courseName": "计算机网络",
+    "paperCode": "待填写",
+    "targetMajor": "2024级普本智能科学与技术",
+    "layout": {
+      "singleCount": 30,
+      "singleScore": 1.5,
+      "judgeCount": 10,
+      "judgeScore": 1.5,
+      "fillCount": 0,
+      "calcCount": 0,
+      "essayCount": 4,
+      "essayScore": 10
+    }
+  },
+  "computer-organization": {
+    "yearRaw": 2026,
+    "termRaw": 1,
+    "versionRaw": "A",
+    "courseCode": "408-ac",
+    "courseName": "计算机组成原理",
+    "paperCode": "待填写",
+    "targetMajor": "2024级普本智能科学与技术",
+    "layout": {
+      "singleCount": 30,
+      "singleScore": 1.5,
+      "judgeCount": 10,
+      "judgeScore": 1.5,
+      "fillCount": 0,
+      "calcCount": 0,
+      "essayCount": 4,
+      "essayScore": 10
+    }
+  },
+  "operating-system": {
+    "yearRaw": 2026,
+    "termRaw": 1,
+    "versionRaw": "A",
+    "courseCode": "408-os",
+    "courseName": "操作系统课程",
+    "paperCode": "待填写",
+    "targetMajor": "2024级普本智能科学与技术",
+    "layout": {
+      "singleCount": 30,
+      "singleScore": 1.5,
+      "judgeCount": 10,
+      "judgeScore": 1.5,
+      "fillCount": 0,
+      "calcCount": 0,
+      "essayCount": 4,
+      "essayScore": 10
+    }
+  }
+}

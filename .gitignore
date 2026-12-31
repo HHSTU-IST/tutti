@@ -1,0 +1,36 @@
+### macOS ###
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Thumbnails
+._*
+
+# Extras
+*.mp4
+*.docx
+!final-*.docx
+
+# Node
+*.lock
+
+# 工具缓存
+.rumdl_cache/
+.tmp*
+.workbuddy
+dist
+# 小程序分包生成物（scripts/build-miniprogram-packages.ts 产出，不入库）
+/images/
+miniprogram_npm
+node_modules
+performance
+*.pdf
+
+# 运行时数据（口令哈希、会话）
+# 账号真源 config/user.json 含盐值与哈希，不入库；exe 形态才落 DATA_DIR/user.json
+config/user.json
+web/data/user.json
+web/data/sessions/
+web/data/quiz-progress/
+web/data/runtime-state.json
+web/app.js

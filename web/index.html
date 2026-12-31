@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f5f6fa" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14171d" />
+  <title>刷题助手 · 网页版</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" translate="no">刷题助手</div>
+        <div class="user-area">
+          <div class="font-controls" role="group" aria-label="调整字号">
+            <button id="font-dec" class="font-btn" type="button" aria-label="缩小字号">A-</button>
+            <span id="font-value" class="font-value" aria-live="polite">100%</span>
+            <button id="font-inc" class="font-btn" type="button" aria-label="放大字号">A+</button>
+          </div>
+          <span id="user-tag" class="tag" hidden></span>
+          <button id="back-to-courses" class="link-btn" type="button" hidden>题库</button>
+          <button id="open-wrong-book" class="link-btn" type="button" hidden>错题本</button>
+          <button id="open-export" class="link-btn" type="button" hidden>导出试卷</button>
+          <button id="logout-btn" class="link-btn" type="button" hidden>退出</button>
+        </div>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <section id="login-view" class="card login-card">
+      <h1>登录</h1>
+      <p class="muted">题库权限由账号决定：已购课程可选，管理员可进入全部题库。</p>
+      <form id="login-form">
+        <label for="username">用户名</label>
+        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none"
+          spellcheck="false" required autofocus />
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <button id="login-btn" type="submit" class="primary-btn">登录</button>
+        <p id="login-error" class="error" role="status" aria-live="polite" tabindex="-1" hidden></p>
+      </form>
+    </section>
+
+    <section id="courses-view" hidden>
+      <div class="view-head">
+        <h1>选择题库</h1>
+        <p class="muted" id="courses-hint"></p>
+      </div>
+      <div id="course-grid" class="grid"></div>
+      <p id="courses-msg" class="error" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section id="topics-view" hidden>
+      <div class="view-head">
+        <h1 id="topics-title"></h1>
+      </div>
+      <div class="setup-row">
+        <span class="muted" id="count-label">题量</span>
+        <span id="count-chips" class="chip-group" role="group" aria-labelledby="count-label"></span>
+        <span class="muted" id="type-label">题型</span>
+        <span id="type-chips" class="chip-group" role="group" aria-labelledby="type-label"></span>
+      </div>
+      <div id="topic-list" class="grid"></div>
+      <p id="topics-msg" class="error" role="status" aria-live="polite" hidden></p>
+    </section>
+
+    <section id="quiz-view" hidden>
+      <div class="view-head">
+        <button id="back-to-topics" class="link-btn" type="button">← 返回专题</button>
+        <div class="progress-wrap">
+          <div id="progress-bar" class="progress-bar" role="progressbar" aria-label="练习进度" aria-valuemin="0"
+            aria-valuemax="0" aria-valuenow="0">
+            <div id="progress-fill"></div>
+          </div>
+          <span id="progress-text" class="muted"></span>
+        </div>
+      </div>
+
+      <div class="quiz-toolbar">
+        <div class="pager">
+          <button class="ghost-btn pager-btn" type="button" data-page-action="prev">上一页</button>
+          <span class="page-info muted" aria-live="polite"></span>
+          <button class="ghost-btn pager-btn" type="button" data-page-action="next">下一页</button>
+        </div>
+        <button id="summary-btn" class="ghost-btn" type="button">查看成绩</button>
+      </div>
+
+      <div id="question-list" class="question-list"></div>
+
+      <div class="quiz-footer">
+        <div class="pager">
+          <button class="ghost-btn pager-btn" type="button" data-page-action="prev">上一页</button>
+          <span class="page-info muted"></span>
+          <button class="ghost-btn pager-btn" type="button" data-page-action="next">下一页</button>
+        </div>
+      </div>
+      <p class="kbd-hint">快捷键：← → 翻页 · 填空输入框内 Enter 提交</p>
+    </section>
+
+    <section id="summary-view" class="card summary-card" hidden>
+      <h1>练习成绩</h1>
+      <p id="summary-text" class="summary-score"></p>
+      <div class="actions">
+        <button id="retry-btn" class="primary-btn" type="button">再练一次</button>
+        <button id="finish-btn" class="ghost-btn" type="button">返回专题</button>
+      </div>
+    </section>
+
+    <section id="wrong-book-view" hidden>
+      <div class="view-head">
+        <h1>错题本</h1>
+        <p class="muted" id="wrong-summary"></p>
+      </div>
+
+      <div class="card wrong-toolbar">
+        <div class="wrong-actions">
+          <button id="wrong-practice" class="primary-btn" type="button">错题重练</button>
+          <button id="wrong-export" class="ghost-btn" type="button">导出错题本</button>
+          <button id="wrong-import" class="ghost-btn" type="button">导入错题本</button>
+          <button id="wrong-clear" class="link-btn" type="button">清空错题本</button>
+        </div>
+        <input id="wrong-import-file" type="file" accept=".json,application/json" hidden />
+        <p id="wrong-msg" class="error" role="status" aria-live="polite" tabindex="-1" hidden></p>
+        <div class="wrong-filter">
+          <span class="muted" id="wrong-filter-label">按课程筛选</span>
+          <span id="wrong-course-chips" class="chip-group" role="group" aria-labelledby="wrong-filter-label"></span>
+        </div>
+      </div>
+
+      <div class="quiz-toolbar wrong-pager-bar">
+        <div class="pager">
+          <button class="ghost-btn wrong-pager-btn" type="button" data-wrong-page-action="prev">上一页</button>
+          <span class="wrong-page-info muted" aria-live="polite"></span>
+          <button class="ghost-btn wrong-pager-btn" type="button" data-wrong-page-action="next">下一页</button>
+        </div>
+      </div>
+
+      <div id="wrong-list" class="wrong-list"></div>
+
+      <div class="quiz-footer wrong-pager-bar">
+        <div class="pager">
+          <button class="ghost-btn wrong-pager-btn" type="button" data-wrong-page-action="prev">上一页</button>
+          <span class="wrong-page-info muted"></span>
+          <button class="ghost-btn wrong-pager-btn" type="button" data-wrong-page-action="next">下一页</button>
+        </div>
+      </div>
+      <p class="kbd-hint">快捷键：← → 翻页</p>
+    </section>
+
+    <section id="export-view" hidden>
+      <div class="view-head">
+        <h1>导出试卷</h1>
+        <p class="muted">
+          按课程模板组卷，导出可编辑的 Markdown（试卷 + 答案）与可直接打印的 HTML。
+        </p>
+      </div>
+
+      <div class="card export-card">
+        <span id="export-course-label" class="field-label">课程</span>
+        <div id="export-courses" class="radio-row" role="radiogroup" aria-labelledby="export-course-label"></div>
+
+        <label for="export-template">试卷模板</label>
+        <select id="export-template"></select>
+        <p id="export-template-hint" class="muted hint"></p>
+
+        <div class="field-grid">
+          <div>
+            <label for="export-course-name">课程名称</label>
+            <input id="export-course-name" type="text" autocomplete="off" maxlength="40" />
+          </div>
+          <div>
+            <label for="export-paper-code">试卷代码</label>
+            <input id="export-paper-code" type="text" autocomplete="off" maxlength="32" />
+          </div>
+          <div>
+            <label for="export-grade">年级</label>
+            <select id="export-grade"></select>
+          </div>
+          <div>
+            <label for="export-year">学年</label>
+            <select id="export-year"></select>
+          </div>
+          <div>
+            <label for="export-term">学期</label>
+            <select id="export-term">
+              <option value="1">第一学期</option>
+              <option value="2">第二学期</option>
+            </select>
+          </div>
+          <div>
+            <label for="export-version">卷别</label>
+            <select id="export-version">
+              <option value="A">A 卷</option>
+              <option value="B">B 卷</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="export-btn" class="primary-btn" type="button">生成试卷</button>
+        </div>
+        <p id="export-msg" class="error" role="status" aria-live="polite" tabindex="-1" hidden></p>
+      </div>
+
+      <div id="export-result" class="card export-result" hidden>
+        <h2>已生成</h2>
+        <p id="export-summary" class="muted"></p>
+        <ul id="export-warnings" class="warn-list" hidden></ul>
+        <div class="actions">
+          <button id="dl-paper" class="primary-btn" type="button">下载试卷 .md</button>
+          <button id="dl-answer" class="ghost-btn" type="button">下载答案 .md</button>
+          <button id="dl-html" class="ghost-btn" type="button">下载打印 .html</button>
+          <button id="export-preview" class="link-btn" type="button">预览</button>
+        </div>
+        <iframe id="export-frame" class="export-frame" title="试卷预览" hidden></iframe>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,232 @@
+name: Release
+
+# 单文件二进制（Go）分发产物。
+#
+# Go 本可以交叉编译一次出三平台，但冒烟必须「跑得起这个二进制」才算数，
+# 所以这里仍按平台各建各的（原生构建、原生冒烟），打 tag 才发布；
+# 手动 workflow_dispatch 只构建、不发 Release，用来验证流水线本身。
+# 构建命令与 ldflags 口径见 docs/packaging.md。
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+          # 用 ubuntu-latest 而不是钉 ubuntu-22.04，实测原因：22.04 的 apt pandoc 是 2.9.2.1，
+          # 跑 scripts/generate-exam-ml.test.ts 会报 "The extension tex_math_dollars is not
+          # supported for gfm"，整个 job 在 npm test 就红。Go 产物在 Linux 上是纯静态可执行文件
+          # （CGO_ENABLED 默认 0 时无 glibc 依赖），换更新的发行版不影响产物的系统兼容范围。
+          - os: ubuntu-latest
+            label: linux-x64
+          # macOS 的 arm64 镜像：GitHub 已下线 macos-14（dispatch 实测报
+          # "The configuration 'macos-14-arm64-us-default' is not supported"），固定用 macos-15
+          # 而不是 macos-latest，免得哪天 latest 漂了、同一个 tag 重跑出不同的 Node/系统。
+          - os: macos-15
+            label: darwin-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      # Go 负责产物本体；Node 只为前端构建与测试套件服务（web/app.js 是 go:embed 的输入）。
+      # 固定主版本而不是 latest，是为了让同一个 tag 在任何时候重跑都产出同一个二进制。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install build dependencies
+        run: npm ci
+
+      # cmd/tutti 经仓库根 embed.go 嵌入 web/app.js——它是 npm run build 写出的产物，
+      # 缺了文件 go build 直接报 `pattern web/app.js: no matching files found`。
+      - name: Build browser artifacts
+        run: npm run build
+
+      # scripts/generate-exam-ml.test.ts 会真跑一次 pandoc 出 docx 再断产物，缺了就判失败
+      # （它不接受「环境里没有就悄悄跳过」），所以三个 runner 都得装——与 ci.yml 同一口径。
+      - name: Install pandoc
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y pandoc ;;
+            macOS) brew install pandoc ;;
+            Windows)
+              choco install pandoc -y --no-progress
+              echo "C:/Program Files/Pandoc" >> "$GITHUB_PATH"
+              ;;
+          esac
+          pandoc --version | head -1
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test suite (Node sources + Go port)
+        run: npm test
+
+      # 版本取 package.json，构建时间取 tag 的提交时刻：同一 tag 重跑得到同一枚指纹，
+      # `tutti version` 报出来的就是「跑的是哪个包」。
+      - name: Build single-file executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="$(node -p "require('./package.json').version")"
+          BT="$(git log -1 --date=format:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
+          SUFFIX=""
+          [ "${RUNNER_OS}" = Windows ] && SUFFIX=".exe"
+          PKG=github.com/HHSTU-IST/tutti/internal/assets
+          go build -trimpath \
+            -ldflags "-s -w -X ${PKG}.Version=${VER} -X ${PKG}.BuildTime=${BT}" \
+            -o "dist/tutti-${VER}-${{ matrix.label }}${SUFFIX}" ./cmd/tutti
+          ls -l dist
+
+      # 成品必须自己跑起来：光构建成功不代表资产、路径解析、监听都对。
+      # 这里用 --port=0 让系统分配端口，从日志里读回来再打真实 HTTP。
+      - name: Smoke the produced executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$(ls dist/tutti-* | head -1)"
+          # 变量一律写成花括号形式：macOS 自带 bash 3.2 按字节解析标识符，
+          # 像 `$BIN（` 这种「变量紧跟全角括号」会被读成名为 `$BIN\xef\xbc\x88` 的变量，
+          # 在 set -u 下直接报 unbound variable（ubuntu 的 bash 5 不这样，所以只红 macOS）。
+          echo "产物: ${BIN} size=$(wc -c < "${BIN}")"
+          "${BIN}" version | tee version.log
+          grep -Eq '^tutti [0-9]+\.[0-9]+\.[0-9]+' version.log
+
+          "${BIN}" accounts init > accounts-init.log 2>&1
+          grep -q '已写入账号' accounts-init.log
+
+          "${BIN}" serve --port=0 --host=127.0.0.1 > serve.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "${SERVER_PID}" 2>/dev/null || true' EXIT
+
+          for _ in $(seq 1 60); do
+            grep -q 'http://localhost:[0-9]\+' serve.log && break
+            sleep 0.5
+          done
+          PORT="$(grep -oE 'http://localhost:[0-9]+' serve.log | head -1 | cut -d: -f3)"
+          test -n "${PORT}" || { echo "没拿到监听端口"; cat serve.log; exit 1; }
+          echo "监听端口: ${PORT}"
+
+          curl -fsS "http://127.0.0.1:${PORT}/" | grep -qi '<title>'
+          curl -fsSI "http://127.0.0.1:${PORT}/app.js" -o /dev/null -w 'app.js %{http_code}\n'
+          curl -fsSI "http://127.0.0.1:${PORT}/style.css" -o /dev/null -w 'style.css %{http_code}\n'
+
+          # 题目插图随二进制内嵌（embed.go 的 data/images）：分发件里含图题不能是裂图。
+          # 选 2009-4-1 是因为它是选项为四张字母图的题，题干与选项都依赖图片路径解析。
+          IMG="$(curl -fsS -o content.png -w '%{http_code} %{content_type} %{size_download}' \
+            "http://127.0.0.1:${PORT}/images/408-2009-4-1.png")"
+          echo "题目插图: ${IMG}"
+          echo "${IMG}" | grep -Eq '^200 image/png [0-9]{4,}$'
+          # 文件头必须是 PNG 魔数，防止路由回落成首页 HTML 还带 200。
+          test "$(head -c 4 content.png | od -An -tx1 | tr -d ' \n')" = "89504e47"
+          # 缺失图片与路径穿越都必须是 404，不能回落首页或 500。
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/images/nope.png")" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/images/..%2F..%2Fdata%2Faccess.ts")" = 404
+
+          HEALTH="$(curl -fsS "http://127.0.0.1:${PORT}/api/health")"
+          echo "health: ${HEALTH}"
+          # 未登录只该拿到存活信号，拿不到部署画像（f1aef0c 定下的契约，产物里同样成立）。
+          echo "${HEALTH}" | grep -q '"status":"ok"'
+          ! echo "${HEALTH}" | grep -q 'dataDirBoots'
+          # 题库随快照走：启动日志里全部课程的题量必须与当前内嵌快照逐项一致（实测格式
+          # 是 `课程: 408-ac(357)  408-al(323)  ...  py(162)`，课程间是双空格，不是逗号清单）。
+          grep -Eq '课程: 408-ac\(357\)[[:space:]]+408-al\(323\)[[:space:]]+408-nw\(353\)[[:space:]]+408-os\(480\)[[:space:]]+ai-cv\(442\)[[:space:]]+ai-ml\(486\)[[:space:]]+py\(162\)' serve.log
+          grep -Eq '运行形态: 单文件二进制' serve.log
+          # 冒烟的 stdout 是管道，自动开窗口必须判为「不开」——否则 runner 上会真拉起浏览器，
+          # 而服务器部署同样会莫名多出一个浏览器进程。这条断言把 A 档 GUI 的边界钉在 CI 上。
+          ! grep -q '已打开应用窗口' serve.log
+          "${BIN}" --help | grep -q 'serve'
+          "${BIN}" --help | grep -q 'gui'
+
+      - name: Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum tutti-* > SHA256SUMS-${{ matrix.label }}.txt
+          cat SHA256SUMS-${{ matrix.label }}.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tutti-${{ matrix.label }}
+          path: |
+            dist/tutti-*
+            dist/SHA256SUMS-${{ matrix.label }}.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tutti-*
+          path: artifacts
+          merge-multiple: false
+
+      - name: Collect release assets
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          find artifacts -type f -exec cp {} out/ \;
+          (cd out && sha256sum tutti-* > SHA256SUMS.txt)
+          ls -l out
+          test "$(find out -type f -name 'tutti-*' ! -name '*.txt' | wc -l)" -ge 3 || {
+            echo "三平台产物不齐"; exit 1;
+          }
+
+      - name: Release notes
+        run: |
+          set -euo pipefail
+          {
+            echo "免装任何运行时的单文件版刷题助手（Go 静态产物，约 17 MB）。"
+            echo
+            echo "- \`tutti version\` 看版本；\`tutti\` 直接起服务并自动开应用窗口；\`tutti accounts init\` 生成随机口令。"
+            echo "- 数据落在 exe 旁边的 \`data/\`（不可写时退回系统用户数据目录），可用 \`TUTTI_DATA_DIR\` 指定。"
+            echo "- 首次下载 Windows 版会撞 SmartScreen（本产物未做代码签名），说明与绕过方式见仓库 README。"
+            echo "- 校验：比对同目录下的 \`SHA256SUMS.txt\`。"
+            echo
+            echo '```'
+            (cd out && cat SHA256SUMS.txt)
+            echo '```'
+          } > notes.md
+          cat notes.md
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          # 这个 job 没有 checkout 步骤，工作目录里根本没有 .git，
+          # gh 不会从仓库推断目标，v1.0.0 首发时实测报
+          # "failed to run git: fatal: not a git repository"。显式指定仓库即可。
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" --title "$TAG" --notes-file notes.md out/*
+          fi
+          gh release view "$TAG" --json tagName,assets --jq .tagName

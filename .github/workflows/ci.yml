@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  # 仓库默认分支是 master，此前只写了 main：Actions 的 runs total_count=0，
+  # 也就是这套门禁在 CI 上一次都没跑过。两个分支名都留着，切分支时不必再改。
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: node --test (TypeScript sources)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ["26"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Install build dependencies
+        run: npm install
+      - name: Build browser and cloud-function JS artifacts
+        run: npm run build
+      - name: Install pandoc for docx artifact test
+        run: sudo apt-get update && sudo apt-get install -y pandoc
+      - name: Check committed JS artifact is in sync with TS source
+        run: git diff --exit-code -- cloudfunctions/login/index.js
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Run test suite
+        run: npm test
+      - name: Miniprogram release self-check
+        run: node scripts/miniprogram-release-check.ts
+
+  # Go 移植层（阶段 1 出卷 + 阶段 2 服务端整层）：与 Node 版逐字节比对卷面与响应体。
+  # 契约测试要现跑 scripts/exam-golden.ts 等脚本取基准，所以这个 job 也得有 Node——
+  # 没 Node 时 Go 测试只是跳过，门禁就等于没设上。
+  go:
+    name: go test (server + exam port)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      # embed.go 嵌入了 web/app.js，而它是 npm run build 写出的产物（.gitignore，不入库）；
+      # 不先构建，go build / go vet 会直接报 `pattern web/app.js: no matching files found`。
+      - name: Install build dependencies
+        run: npm install
+      - name: Build embedded browser artifact
+        run: npm run build
+
+      - name: Check gofmt
+        run: test -z "$(gofmt -l ./cmd ./internal)" || { gofmt -l ./cmd ./internal; exit 1; }
+      - name: Build and vet
+        run: go build ./... && go vet ./...
+      - name: Byte-compare papers with the Node generator
+        run: go test ./...

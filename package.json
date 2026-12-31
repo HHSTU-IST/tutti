@@ -1,0 +1,22 @@
+{
+  "name": "tutti",
+  "version": "1.5.0",
+  "private": true,
+  "description": "刷题助手（tutti）：网页端 + 微信小程序，零依赖题库刷题",
+  "scripts": {
+    "build": "node scripts/build-runtime-assets.ts && node scripts/build-miniprogram-packages.ts",
+    "test": "node --test scripts/*.test.ts",
+    "check:miniprogram": "node scripts/miniprogram-release-check.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "build:mp": "node scripts/build-miniprogram-packages.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@xmldom/xmldom": "^0.9.12",
+    "jszip": "^3.10.2",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  }
+}

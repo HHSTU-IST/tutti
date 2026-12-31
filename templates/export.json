@@ -1,0 +1,233 @@
+{
+  "document": {
+    "pageSize": {
+      "width": 10319,
+      "height": 14572
+    },
+    "margins": {
+      "top": 1440,
+      "right": 1418,
+      "bottom": 1440,
+      "left": 1985,
+      "header": 851,
+      "footer": 992,
+      "gutter": 0
+    },
+    "docGrid": {
+      "type": "lines",
+      "linePitch": 312,
+      "charSpace": 39561
+    }
+  },
+  "styles": {
+    "firstTitle": {
+      "font": {
+        "eastAsia": "黑体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 32,
+        "bold": false
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      },
+      "alignment": "center"
+    },
+    "secondTitle": {
+      "font": {
+        "eastAsia": "宋体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 32,
+        "bold": false
+      },
+      "parts": {
+        "bookMarkHalfPoints": 36,
+        "courseHalfPoints": 32,
+        "paperHalfPoints": 28
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      },
+      "alignment": "center"
+    },
+    "paperCode": {
+      "font": {
+        "eastAsia": "宋体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 28,
+        "bold": false
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      },
+      "alignment": "center",
+      "indent": {
+        "left": 0,
+        "firstLine": 0,
+        "hanging": 0,
+        "firstLineChars": 0
+      }
+    },
+    "targetMajor": {
+      "font": {
+        "eastAsia": "黑体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 28,
+        "bold": false
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      },
+      "alignment": "center",
+      "indent": {
+        "left": 0,
+        "firstLine": 0,
+        "hanging": 0,
+        "firstLineChars": 0
+      }
+    },
+    "sectionTitle": {
+      "font": {
+        "eastAsia": "黑体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 24,
+        "bold": true
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      },
+      "alignment": "left",
+      "indent": {
+        "left": 0,
+        "firstLine": 402,
+        "firstLineChars": 167,
+        "hanging": 0
+      }
+    },
+    "sectionNote": {
+      "font": {
+        "eastAsia": "黑体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 24,
+        "bold": true
+      }
+    },
+    "noticeTitle": {
+      "font": {
+        "eastAsia": "黑体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 24,
+        "bold": false
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      },
+      "alignment": "left",
+      "indent": {
+        "left": 0,
+        "firstLine": 0,
+        "hanging": 0,
+        "firstLineChars": 0
+      }
+    },
+    "noticeBody": {
+      "font": {
+        "eastAsia": "宋体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 24,
+        "bold": false
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      },
+      "alignment": "left",
+      "indent": {
+        "left": 0,
+        "firstLine": 458,
+        "firstLineChars": 191,
+        "hanging": 0
+      }
+    },
+    "body": {
+      "font": {
+        "eastAsia": "宋体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 24,
+        "bold": false
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      },
+      "alignment": "left",
+      "indent": {
+        "left": 0,
+        "firstLine": 402,
+        "firstLineChars": 167,
+        "hanging": 0
+      }
+    },
+    "table": {
+      "alignment": "center",
+      "borderStyle": "single"
+    },
+    "footer": {
+      "font": {
+        "eastAsia": "宋体",
+        "latin": "Times New Roman",
+        "sizeHalfPoints": 21,
+        "bold": false
+      },
+      "spacing": {
+        "before": 0,
+        "after": 0,
+        "line": 240,
+        "lineRule": "auto"
+      }
+    }
+  },
+  "optionLayout": {
+    "columns": 2,
+    "firstColumnShare": 0.5,
+    "cellMarginTwips": 0,
+    "fontSizeHalfPoints": 24,
+    "minFontSizeHalfPoints": 24,
+    "indentTwips": 402,
+    "allowWrap": true,
+    "lineTwips": 280
+  },
+  "rules": {
+    "titleLevel": 1,
+    "sectionLevel": 2,
+    "questionNumbering": "global",
+    "sectionBeforeBlankLine": true,
+    "questionGap": false,
+    "questionIndent": true,
+    "tableCentered": true
+  },
+  "trim": {
+    "marker": "## 制卷提示"
+  }
+}
