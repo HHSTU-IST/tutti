@@ -9,8 +9,6 @@ const { loadTopicBank } = require("./load-topic-bank.ts");
 const APP_DIR = path.join(__dirname, "..");
 const engine = quizEngine;
 
-const QUESTION_TYPES = ["single", "judge", "fill", "essay"];
-
 function fakeBank() {
   return {
     _config: { title: "测试课程" },
@@ -173,21 +171,6 @@ test("记错题：同题重复答错时替换并提到最前，不新增条目",
   );
 });
 
-// registry.ts 是 ESM + require 混合语法，Node 求值不了（require 在 new Function 里不存在），
-// 与 topic-bank.test.ts 一样只能静态核对源码。
-test("专题题量分母包含全部题型（含填空、解答）：否则进度永远到不了 100%", () => {
-  const source = fs.readFileSync(path.join(APP_DIR, "services/registry.ts"), "utf8");
-  const totalLine = source.split("\n").find((line) => line.includes("total:"));
-
-  assert.ok(totalLine, "services/registry.ts 里没找到 buildAgentTopics 的 total 计算");
-  QUESTION_TYPES.forEach((type) => {
-    assert.ok(
-      totalLine.includes(`topic.${type}`),
-      `total 没把 ${type} 算进去：${totalLine.trim()}`,
-    );
-  });
-});
-
 function extractDataKeys(source) {
   const start = source.indexOf("\n  data: {");
   assert.ok(start >= 0, "页面 .ts 里没找到 data 块");
@@ -217,11 +200,6 @@ function wxmlFiles() {
     .map((dir) => path.join(APP_DIR, "pages", dir, `${dir}.wxml`))
     .filter((file) => fs.existsSync(file));
 }
-
-test("重置失败会回滚界面，不让用户以为云端记录已清空", () => {
-  const source = fs.readFileSync(path.join(APP_DIR, "pages/quiz/quiz.ts"), "utf8");
-  assert.match(source, /resetQuizSnapshot[\s\S]*catch\(async[\s\S]*loadPurchasedAgent\(\)/);
-});
 
 // bindtap 等事件绑定的处理函数存在性由 miniprogram-release.test.ts 守，
 // 这里只守「改了 data 字段名、忘了改 wxml」这类只在真机上才暴露的错误。

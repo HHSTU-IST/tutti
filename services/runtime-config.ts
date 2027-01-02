@@ -5,6 +5,12 @@ export interface RuntimeConfig {
   enableCloudDatabase: boolean;
   /** 微信云开发环境 ID；留空走默认环境，多环境部署时填入以免连错云数据库。 */
   cloudEnv: string;
+  /**
+   * 网页版入口地址（web-view 的 src）。
+   * 必须是已在小程序管理后台配置为「业务域名」的 HTTPS 域名，并在域名根目录放置微信校验文件；
+   * 留空时首页可登录与展示授权，但点课程会提示「网页入口未配置」。
+   */
+  webEntryUrl: string;
 }
 
 const DEVELOPMENT_RUNTIME_CONFIG: RuntimeConfig = {
@@ -12,6 +18,7 @@ const DEVELOPMENT_RUNTIME_CONFIG: RuntimeConfig = {
   enableLocalWechatTestLogin: true,
   enableCloudDatabase: false,
   cloudEnv: "",
+  webEntryUrl: "",
 };
 
 const PRODUCTION_RUNTIME_CONFIG: RuntimeConfig = {
@@ -22,6 +29,8 @@ const PRODUCTION_RUNTIME_CONFIG: RuntimeConfig = {
   enableCloudDatabase: true,
   // 多环境时填入云开发环境 ID；留空走默认环境。
   cloudEnv: "",
+  // 发布前填自有已备案 HTTPS 域名；小程序 web-view 会校验它与业务域名一致。
+  webEntryUrl: "",
 };
 
 function resolveEnvVersion(): string {
@@ -43,9 +52,31 @@ export const RUNTIME_CONFIG = IS_PRODUCTION_RUNTIME
   : DEVELOPMENT_RUNTIME_CONFIG;
 
 /**
+ * 拼接 web-view 要加载的网页地址：保留入口里已有的 query（例如分享码），
+ * 再追加网页端认识的 view/course 参数，让学员点课程后直接落到该课程的专题页。
+ */
+export function buildWebEntryUrl(courseId?: string): string {
+  const base = String(RUNTIME_CONFIG.webEntryUrl || "").trim();
+  if (!base) return "";
+
+  const hashAt = base.indexOf("#");
+  const hash = hashAt >= 0 ? base.slice(hashAt) : "";
+  const head = hashAt >= 0 ? base.slice(0, hashAt) : base;
+  const extra = new URLSearchParams();
+  if (courseId) {
+    extra.set("view", "topics");
+    extra.set("course", courseId);
+  }
+  const query = extra.toString();
+  if (!query) return base;
+
+  return `${head}${head.includes("?") ? "&" : "?"}${query}${hash}`;
+}
+
+/**
  * 生产配置缺失必需项时返回缺失项清单，供启动时告警（开发环境始终返回空数组）。
  * 这三项任一不对，线上都拿不到会话：云函数与云数据库都要靠 enableCloudDatabase 初始化，
- * 本地测试授权开着则等于绕过付费。
+ * 本地测试授权开着则等于绕过付费。webEntryUrl 另走发布前提示，不进这里。
  */
 export function findMissingProductionConfig(): string[] {
   if (!IS_PRODUCTION_RUNTIME) return [];
@@ -72,7 +103,7 @@ export function hasMissingProductionConfig(): boolean {
 
 /**
  * 生产配置的「建议项」：不影响能否跑通，但漏了容易在真机上踩坑。
- * 多环境时 cloudEnv 留空会连上默认云环境，学员的答题记录就写到别处去了。
+ * cloudEnv 留空会连上默认云环境；webEntryUrl 留空会让学员点了已开通课程也进不去网页版。
  */
 export function findProductionConfigHints(): string[] {
   if (!IS_PRODUCTION_RUNTIME) return [];
@@ -80,6 +111,9 @@ export function findProductionConfigHints(): string[] {
   const hints: string[] = [];
   if (!RUNTIME_CONFIG.cloudEnv) {
     hints.push("cloudEnv（留空会连默认云环境，多环境部署请填环境 ID）");
+  }
+  if (!RUNTIME_CONFIG.webEntryUrl) {
+    hints.push("webEntryUrl（web-view 入口，发布前填已备案 HTTPS 域名并配置业务域名）");
   }
   return hints;
 }

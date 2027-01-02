@@ -11,7 +11,7 @@
 | 网页版服务端 `internal/httpapi` | **可以** | 纯标准库，题库/前端/图片/模板全部 `go:embed` 进二进制 |
 | 账号 CLI `cmd/tutti/accounts.go` | 可以 | 作为子命令 `tutti accounts …` 并入同一个 exe |
 | 出卷导出 `internal/examexport` | 可以 | 纯内存组卷（Markdown + 自包含 HTML），零外部进程 |
-| 微信小程序 `miniprogram/` `pages/` | **不行** | 分发通道只有开发者工具上传 + 平台审核，与本机格式无关 |
+| 微信小程序入口 `pages/` | **不行** | 分发通道只有开发者工具上传 + 平台审核，与本机格式无关 |
 | 云函数 `cloudfunctions/login/` | 不适用 | 部署在微信云开发 |
 | `.docx` 试卷（`scripts/generate-exam-docx.ts`） | **不带** | 外部依赖 `pandoc`，属于源码仓库那条 CLI 链路；exe 走的是 HTML/Markdown 导出 |
 

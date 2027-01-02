@@ -8,7 +8,6 @@ const { createReporter } = require("./check-report.ts");
 
 const APP_DIR = path.join(__dirname, "..");
 const RUNTIME_CONFIG_PATH = path.join(APP_DIR, "services", "runtime-config.ts");
-const USER_DB_PATH = path.join(APP_DIR, "services", "user-db.ts");
 const PURCHASE_PATH = path.join(APP_DIR, "services", "purchase.ts");
 const ACCESS_PATH = path.join(APP_DIR, "data", "access.ts");
 const APP_TS_PATH = path.join(APP_DIR, "app.ts");
@@ -21,8 +20,8 @@ const CLOUD_FUNCTION_ROOT = "cloudfunctions";
 const LOGIN_FUNCTION_DIR = path.join(APP_DIR, CLOUD_FUNCTION_ROOT, "login");
 const PACKAGE_LIMIT_BYTES = 2 * 1024 * 1024;
 
-// 题库真源 data/topic-*.ts 与 data/images 留在仓库里给网页端用，但小程序主包不能再带它们：
-// 完整题库与插图随各自分包（images/<课程>/）下发，主包只留 data/catalog.ts 与 data/access.ts。
+// 题库真源 data/topic-*.ts 与 data/images 留在仓库里给网页端与 Go 单文件用，
+// 小程序已瘦身为「微信登录 + 授权展示 + web-view 入口」，答题统一在网页端完成。
 const TOPIC_FILES = fs
   .readdirSync(path.join(APP_DIR, "data"))
   .filter((file) => /^topic-.*\.ts$/.test(file))
@@ -39,7 +38,6 @@ const REQUIRED_IGNORES = [
   ["folder", "outputs"],
   ["folder", CLOUD_FUNCTION_ROOT],
   ["folder", "data/images"],
-  ["folder", "pages/quiz"],
   ["folder", "dist"],
   ...TOPIC_FILES.map((file) => ["file", `data/${file}`]),
   ["suffix", ".md"],
@@ -48,10 +46,11 @@ const REQUIRED_IGNORES = [
 ];
 
 const MANUAL_ITEMS = [
-  "trial 体验版真机跑通：上传 → 公众平台设为体验版 → 真机把登录、进入题库、答题、错题本各点一遍再提审",
+  "小程序后台已配置业务域名（自有已备案 HTTPS 域名）并上传校验文件；services/runtime-config.ts 的 webEntryUrl 与之同源",
+  "trial 体验版真机跑通：上传 → 设为体验版 → 真机把微信登录、授权展示、点击进入网页版、答题、错题本与导出各点一遍再提审",
   "云开发控制台已建集合 user_profiles，权限设为「仅创建者可读写」",
   "cloudfunctions/login 已上传到云开发：开发者工具里右键该目录 →「上传并部署：云端安装依赖」",
-  "学员的开通情况已在 user_profiles 里置好：把该用户文档的 agents.<课程> 改成 true（改完让学员重新登录）",
+  "学员的开通情况已在 user_profiles.agents 与网页版账号表同步置好（小程序只展示授权，网页端才是答题授权真源）",
 ];
 
 const reporter = createReporter({ manual: MANUAL_ITEMS });
@@ -137,6 +136,23 @@ function checkProductionConfig() {
       "留空会连默认云环境；多环境部署时填上环境 ID，否则可能写到别的环境的 user_profiles",
     );
   }
+
+  const webEntryUrl = String(config.webEntryUrl || "");
+  if (!webEntryUrl) {
+    report(
+      "hint",
+      "网页入口（webEntryUrl）未填",
+      "留空时首页点击已开通课程会提示未配置；发布前填自有已备案 HTTPS 域名并在小程序后台配置业务域名与校验文件",
+    );
+  } else {
+    report(
+      webEntryUrl.startsWith("https://") ? "ok" : "fail",
+      "网页入口是 HTTPS 地址",
+      webEntryUrl.startsWith("https://")
+        ? `web-view 入口：${webEntryUrl}（还需在后台配置为业务域名）`
+        : `webEntryUrl 必须以 https:// 开头：${webEntryUrl}`,
+    );
+  }
 }
 
 function checkAuthorizationSource() {
@@ -201,16 +217,14 @@ function checkCloudFunction() {
 }
 
 function checkCloudDatabase() {
-  const userDb = readText(USER_DB_PATH);
-  const collectionOk = new RegExp(`const\\s+USER_COLLECTION\\s*=\\s*"${USER_COLLECTION}"`).test(
-    userDb,
-  );
+  const loginIndex = readText(path.join(LOGIN_FUNCTION_DIR, "index.js"));
+  const collectionOk = loginIndex.includes(USER_COLLECTION);
   report(
     collectionOk ? "ok" : "fail",
     "云数据库集合名一致",
     collectionOk
-      ? `services/user-db.ts 读写集合 ${USER_COLLECTION}`
-      : `services/user-db.ts 里的集合名不是 ${USER_COLLECTION}，与云开发控制台、README 会对不上`,
+      ? `cloudfunctions/login/index.js 按集合 ${USER_COLLECTION} 读取 agents 授权`
+      : `cloudfunctions/login/index.js 里没出现 ${USER_COLLECTION}，与云开发控制台、README 会对不上`,
   );
 
   const cloudInit = /wx\.cloud\.init\(/.test(readText(APP_TS_PATH));
@@ -251,7 +265,7 @@ function checkProject() {
     "上传包排除项齐全",
     missing.length
       ? `project.config.json 的 packOptions.ignore 缺少：${missing.map(([, value]) => value).join("、")}，不排除会把网页版、脚本、文档、题库与图片打进主包`
-      : "web、scripts、docs、prompts、templates、outputs、data/images、pages/quiz、dist、data/topic-*.ts 与 .md / .cjs / .py 均已排除",
+      : "web、scripts、docs、prompts、templates、outputs、data/images、dist、data/topic-*.ts 与 .md / .cjs / .py 均已排除",
   );
 
   const appJson = readJson(APP_JSON_PATH) || {};
@@ -261,13 +275,16 @@ function checkProject() {
     : Array.isArray(appJson.subpackages)
       ? appJson.subpackages
       : [];
-  const subPagePaths = [];
-  subPackages.forEach((sub) => {
-    const root = String((sub && sub.root) || "").replace(/\/+$/, "");
-    ((sub && sub.pages) || []).forEach((page) => subPagePaths.push(`${root}/${page}`));
-  });
+  report(
+    subPackages.length === 0 ? "ok" : "fail",
+    "小程序不含分包",
+    subPackages.length
+      ? `app.json 还有 ${subPackages.length} 个分包：答题已迁到网页端，不应保留分包`
+      : "无分包：首页 + web-view 承载页均在主包",
+  );
+
   const missingFiles = [];
-  pages.concat(subPagePaths).forEach((page) => {
+  pages.forEach((page) => {
     ["wxml", "ts"].forEach((extension) => {
       if (!fs.existsSync(path.join(APP_DIR, `${page}.${extension}`)))
         missingFiles.push(`${page}.${extension}`);
@@ -277,13 +294,13 @@ function checkProject() {
     pages.length && !missingFiles.length ? "ok" : "fail",
     "页面文件齐全",
     missingFiles.length
-      ? `缺少：${missingFiles.join("、")}（分包页面由 npm run build:mp 生成）`
-      : `app.json 声明的 ${pages.length} 个主包页面 + ${subPagePaths.length} 个分包页面都有 wxml 与 ts`,
+      ? `缺少：${missingFiles.join("、")}`
+      : `app.json 声明的 ${pages.length} 个页面都有 wxml 与 ts`,
   );
 }
 
-// 按 project.config.json 的 packOptions.ignore 与 app.json 的分包声明，估算主包体积：
-// 只数微信允许上传的后缀，跳过依赖目录、云函数目录与各分包根目录。
+// 按 project.config.json 的 packOptions.ignore 估算主包体积：
+// 只数微信允许上传的后缀，跳过依赖目录与云函数目录（分包分支保留以兼容历史配置）。
 const UPLOADABLE_SUFFIXES = [
   ".wxml",
   ".wxss",
@@ -361,25 +378,12 @@ function estimateMainPackageBytes(project, appJson) {
 function checkPackageSizes() {
   const project = readJson(PROJECT_CONFIG_PATH) || {};
   const appJson = readJson(APP_JSON_PATH) || {};
-  const { verifyMiniprogramPackages } = require("./build-miniprogram-packages.ts");
-  const result = verifyMiniprogramPackages();
-  const sizes = result.packages
-    .map((pkg) => `${pkg.id} ${(pkg.bytes / 1024).toFixed(0)} KB`)
-    .join("、");
-  report(
-    result.ok ? "ok" : "fail",
-    "分包已生成且与源一致、单包不超 2MB",
-    result.ok
-      ? `${result.packages.length} 个课程分包均已生成：${sizes}`
-      : `${result.problems.join("；")}${sizes ? `（当前：${sizes}）` : ""}`,
-  );
-
   const mainBytes = estimateMainPackageBytes(project, appJson);
   report(
     mainBytes <= PACKAGE_LIMIT_BYTES ? "ok" : "fail",
     "主包体积（估算）不超 2MB",
     mainBytes <= PACKAGE_LIMIT_BYTES
-      ? `主包约 ${(mainBytes / 1024).toFixed(0)} KB（上限 ${PACKAGE_LIMIT_BYTES / 1024} KB；已排除题库、图片与各分包）`
+      ? `主包约 ${(mainBytes / 1024).toFixed(0)} KB（上限 ${PACKAGE_LIMIT_BYTES / 1024} KB；已排除题库、图片与网页版源码）`
       : `主包估算 ${(mainBytes / 1024).toFixed(0)} KB，超过 ${PACKAGE_LIMIT_BYTES / 1024} KB 上限：检查 packOptions.ignore 与是否有大文件漏排`,
   );
 }

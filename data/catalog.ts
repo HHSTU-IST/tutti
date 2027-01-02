@@ -5,9 +5,9 @@ export interface CourseCatalogEntry {
   questionTotal: number;
 }
 
-// 本文件由 scripts/build-miniprogram-packages.ts 依据 data/topic-*.ts 生成，勿手改（改完题库跑 npm run build:mp）。
-// 小程序主包只带这份轻量课程目录（标题 / 专题数 / 题量）；完整题库在各自分包 images/<id>/data/ 下，
-// 网页端与组卷脚本仍直接读 data/topic-*.ts，不依赖本文件。
+// 小程序首页只带这份轻量课程目录（标题 / 专题数 / 题量），与 data/topic-*.ts 逐项核对后入库；
+// 改题库时须同步刷新本文件（scripts/topic-bank.test.ts 会校验一致性）。
+// 网页端与 Go 单文件仍直接读 data/topic-*.ts，不依赖本文件。
 export const COURSE_CATALOG: CourseCatalogEntry[] = [
   {"id":"py","title":"Python 课程","topicCount":9,"questionTotal":162},
   {"id":"408-ac","title":"计算机组成原理","topicCount":5,"questionTotal":357},

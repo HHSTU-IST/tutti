@@ -17,20 +17,20 @@
 
 ## 项目架构
 
-仓库同时维护两条发布通道，共用 `data/topic-*.ts` 题库与 `types/quiz-bank.ts` 类型，但登录与数据存储各自独立。
+仓库以网页端为主，另保留一个微信小程序入口；两者共用 `data/topic-*.ts` 题库与 `types/quiz-bank.ts` 类型，但答题与学习数据只在网页端产生。
 
 ### 两条通道
 
 | 通道   | 入口       | 技术栈                                     | 登录 / 授权                                            | 数据落点                   |
 | ------ | ---------- | ------------------------------------------ | ------------------------------------------------------ | -------------------------- |
 | 网页版 | `cmd/tutti` | Go `net/http` 服务 + 内嵌前端（`web/` 三件套 `go:embed`） | 账号密码，服务端 `resolveEntitlements()` 判定          | 服务端 `${TUTTI_DATA_DIR}` |
-| 小程序 | 仓库根目录 | 微信小程序原生（WXML + WXSS + TypeScript） | 微信登录，`login` 云函数按 `user_profiles.agents` 授权 | 微信云数据库 + 云存储      |
+| 小程序 | 仓库根目录 | 微信登录 + 授权展示 + `<web-view>` 承载页 | 微信登录，`login` 云函数按 `user_profiles.agents` 展示；实际答题授权以网页端为准 | 微信云数据库仅存 `user_profiles.agents` 授权展示 |
 
 ### 共用与关键约定
 
-- **题库**: `data/topic-*.ts`（纯数据），网页端直接读 `data/`；小程序按课程拆成 7 个自包含分包 `images/<课程>/`（由 `npm run build:mp` 从 `data/` 生成，不入库），主包只带首页、共享服务与轻量课程目录 `data/catalog.ts`；结构符合 `types/quiz-bank.ts`
-- **运行开关**: 小程序 `services/runtime-config.ts` 按环境自动选开发 / 生产配置；本地测试开关 `data/access.ts` 只在开发配置生效，生产开通由后台 `agents` 决定
-- **用户数据库**: 微信云数据库集合 `user_profiles`
+- **题库**: `data/topic-*.ts`（纯数据），网页端与 Go 单文件直接读 `data/`；小程序不再内置题库，只带轻量课程目录 `data/catalog.ts`；结构符合 `types/quiz-bank.ts`
+- **运行开关**: 小程序 `services/runtime-config.ts` 按环境自动选开发 / 生产配置，其中 `webEntryUrl` 是 `web-view` 要打开的网页版 HTTPS 入口；本地测试开关 `data/access.ts` 只在开发配置生效，生产开通由后台 `agents` 决定
+- **授权数据**: 微信云数据库集合 `user_profiles`（只读展示 `agents`）
 - **Node 与 Go**: Node 统一要求 ≥ 22.6.0（根 `package.json` 的 `engines`），22.6.0 起内置 TS 类型剥离，脚本侧零构建；`npm install` 提供 tsc 类型检查与 docx 构建依赖。网页服务端与出题工具是 Go（`go.mod` 要求 ≥ 1.27），只吃标准库。浏览器 `web/app.ts` 与云函数 `cloudfunctions/login/index.ts` 的 `.js` 产物由 `npm run build` 生成。这两个 `.js` 不是残留，也不能改名成 `.ts`：浏览器与云函数运行时只加载 `.js`（`web/index.html` 引 `/app.js`，`cloudfunctions/login/package.json` 的 `main` 是 `index.js`）。但**入库策略不同**：`login/index.js` 入库，因为微信开发者工具是把整个目录打包上传、云端不会替你跑构建；`app.js` **不入库**，它是 1100 多行的机器产物，跟着 `app.ts` 提交既会在评审里盖住真实 diff，又留着「改了 `.ts` 忘了重跑 build、仓库里那份其实是旧的」这个窗口——线上表现是界面行为对不上源码，最难查。缺了它不是死路：`npm run build` 能补（`ensureRuntimeAssets()` 按 mtime 只在「产物缺失或比源码旧」时重建，`TUTTI_AUTO_BUILD=0` 可关）；Go 侧 `go:embed` 则要求构建前文件就位（CI 的 go job 先跑 `npm run build` 再 `go build`）。
 
 `npm run typecheck` 用两份配置检查全部 `.ts` 文件：`tsconfig.json` 严格检查小程序侧，`tsconfig.node.json` 检查 Node 侧（放宽 `noImplicitAny`/`strictNullChecks`，因为源码从 JS 迁移而来；`types/node-extensions.d.ts` 集中声明 `Error.status` 等动态字段）。改完 `.ts` 源码要重跑 `npm run build`；其中**入库的那份产物**（现在只剩 `cloudfunctions/login/index.js`）CI 会用 `git diff --exit-code` 校验它与真源一致，不入库的 `web/app.js` 由构建现场补出。这份清单与入库的 `.js` 由 `scripts/js-artifacts.test.ts` 守着：多出手写 `.js`、产物没登记进 `TARGETS`、入库的产物忘了补进 CI 的 `git diff` 校验、或不入库的产物没写进 `.gitignore`，都会在这一步报错。CI 还会安装 pandoc，让 docx 产物测试真正执行；本地没装 pandoc 时该测试会跳过。另有一个 `go` job 守出题工具的 Go 移植：`gofmt` 检查、`go build`/`go vet`，以及把卷面、答案卷、打印页与 Node 现跑的基准逐字节比对（该 job 里也装了 Node，否则 Go 测试只是跳过、门禁等于没设上）。
@@ -48,12 +48,11 @@
 ├── data/           # 题库 topic-*.ts、插图 images/、课程目录 catalog.ts
 ├── docs/           # 项目文档
 ├── internal/       # Go 内部包：httpapi、auth、banks、wrongbook 等
-├── images/         # 小程序分包生成物（npm run build:mp 生成，不入库）
 ├── outputs/        # 试卷脚本的生成物
-├── pages/          # 小程序页面（quiz 按课程复制进各分包）
+├── pages/          # 小程序页面：index（登录与授权展示）、webview（web-view 承载页）
 ├── prompts/        # 课程知识点提示
 ├── scripts/        # 工具脚本（Node）：构建、自检、组卷
-├── services/       # 核心业务逻辑
+├── services/       # 小程序登录/授权/运行时配置 + 网页端共用的答题引擎
 ├── templates/      # 试卷模板与配置
 ├── types/          # TypeScript 类型定义
 └── web/            # 网页版前端 + Go 契约基线模块
@@ -63,34 +62,14 @@
 
 - **题库加载**：`data/topic-*.ts` 按课程存储题库，是纯数据文件（`module.exports = { …JSON 文本… }`），结构符合 `QuizBank` 接口
 - **答题引擎**：`services/quiz-engine.ts` 提供题目抽取、洗牌、选项随机化等核心功能
-- **页面渲染**：`pages/quiz/` 是答题页源文件（本身不随主包上传），`npm run build:mp` 会把它连同该课程题库与插图复制进各自分包 `images/<课程>/pages/quiz/` 并加深相对导入
+- **页面渲染**：网页端 `web/app.ts` 按题型平铺作答（每页 20 题，页内按单选 → 判断 → 填空 → 解答分组），题干/选项/解析中的 `![图](images/xxx.png)` 由文本节点与 `<img>` 分段渲染，不使用 `innerHTML`
 - **题型支持**：单选题、判断题、填空题、解答题（408 综合应用题；无自动判分，查看参考答案后由学员自评 right / wrong）
 
-小程序端的练习都是同一条「练习队列」：先按题型与题量组出队列，再逐题作答，答完最后一题展示本次成绩。
+练习队列由 `services/quiz-engine.ts` 的 `buildPracticeQueue(bank, topicKeys, sections, resolveTopicName)` 生成，一次可传多段（试卷练习就是三段）；抽不满时把缺口写进返回值的 `shortfall`，**不静默截断**。题目选项顺序的随机化与 `fixedOptions`（图选项不能打乱）也在同一引擎里处理，网页侧 `web/banks.ts` 与 Go 侧 `internal/engine` 逐字节对齐。
 
-- **试卷练习**：整门课范围抽 20 道单选、10 道判断，再按题库补 10 道填空或最多 2 道解答题（`buildExamSections`，与 README 一致；408 四门无填空题，改抽解答题）。
-- **专题 / 随机练习**：题型为单选 / 判断 / 填空 / 解答四选一，范围是当前专题或整门课，题量由页面上的「题量」选择决定（1 / 10 / 20 / 30 题）。
-- 队列由 `services/quiz-engine.ts` 的 `buildPracticeQueue(bank, topicKeys, sections, resolveTopicName)` 生成，一次可以传多段（试卷练习就是三段）；抽不满时把缺口写进返回值的 `shortfall`，由页面 toast 出来，**不静默截断**。
-- 队列结束后 `finishPractice()` 展示本次成绩（答对题数 / 总数 / 正确率 / 本次答错数），「再练一次」按 `practiceModeKey` 重放同一入口。
+错题本按「专题 + 题干」去重，支持按课程筛选、单条移除、清空、JSON 导入导出与错题重练；`types/quiz-bank.ts` 的 `WrongQuestionEntry` 保存可读形式的答案与解析。网页端另有「导出试卷」生成 Markdown + 打印 HTML。
 
-导出有两条路：**导出试卷**走微信剪贴板（复制当前练习队列，可粘贴到文档或聊天中）；**导出错题本**把 Markdown 语法的内容写进 `wx.env.USER_DATA_PATH` 下的 `.txt`（`错题本-<课程名>.txt`，同一课程重复导出只覆盖同一个文件），内容含题干、可读形式的正确答案与解析，再调 `wx.shareFileMessage` 唤起「发送文件」面板，用户选「文件传输助手」即可存进自己的微信。`wx.shareFileMessage` 在低版本基础库上不存在，写文件失败时也一样——两种情况都退回剪贴板，不会点了没反应。`typings.d.ts` 按项目惯例只声明项目用得到的东西（事件、页面生命周期、云存储等），**用到新接口要同步补进去**，否则 `tsc --noEmit` 会先报错。
-
-### 错题记录
-
-错题本（`pages/quiz/`）按「专题 + 题干」去重：同一道题重复答错只保留最新一条并提到最前（`upsertWrongQuestion`），进课时会把云端可能残留的重复记录收敛一次（`dedupeWrongQuestions`）。记录与云端 `wrongQuestions` 共用 `types/quiz-bank.ts` 的 `WrongQuestionEntry`：
-
-- `answer` 存**可读形式**而不是 `"A"`——判断题是「正确 / 错误」，单选题带选项文本（选项顺序每题都会重排，只存字母等于什么都没说），填空题与解答题就是答案本身；
-- `explain` 存解析，填空题题库一般不写解析，此时退化成「参考答案：…」；
-- `id` 直接用题目 id（自带时间戳与随机后缀），避免同一毫秒内多次答题撞 id；
-- 错题本支持单条移除：改完列表后按整份列表覆盖写回（`saveQuizSnapshot` 会先剔掉该课程的旧记录），删除即生效。
-
-答题页（`pages/quiz/`）的按钮区自上而下是「题量」选择、「出题方式」、「错题本 / 导出」、「练习进度」：试卷练习、真题练习（占位，`showPendingMode()` 只给一句 toast，接真题题库时替换它）、专题单选 / 专题判断 / 专题填空 / 专题解答、随机单选 / 随机判断 / 随机填空 / 随机解答；**只有「专题」开头的四种会显示「选择专题」卡片**（`data.showTopicPicker`，与 `TOPIC_SCOPED_ACTIONS` 对应），试卷练习与随机练习是整门课范围，不需要选专题。`重置` 走 `wx.showModal` 二次确认，确认后才清空该课程的统计、进度与错题并同步云端。
-
-改这块 UI 时注意：小程序原生 `button` 是**块级按钮**——默认 100% 宽、`font-size: 18px`、`line-height: 2.5555`、`border-radius: 5px`。`app.wxss` 里的全局规则只覆盖了 `display` / `margin` / `border`，**宽度这条收不回来**：给 `button` 写 `width: auto` / `flex: 0 0 auto` 都压不住它那 100%（顶部卡片那两个按钮踩过：撑成各占半行并溢出卡片，还被 `.quiz-page` 的 `overflow-x: hidden` 裁掉两边）。
-
-要「按内容宽」就用**外层 view 定宽**：`.summary-action` / `.error-remove-wrap` 是 `display: flex; flex: 0 0 auto`（按内容定宽），里面的 button `width: 100%` 填满它——不论原生那 100% 生效与否结果都一样。要「按比例分」则让按钮直接 `flex: 1 1 0; min-width: 0`（或放进 `display: grid` 的等宽列里，`.count-row` / `.result-actions` 就是这么做的）。两条路都比硬压 `width` 可靠。
-
-字号 / 行高 / 圆角也必须显式写，否则会拿到原生那套 18px + 2.5555 行高的"胖"按钮。顶部卡片布局：`.summary` 是 column，课程信息（`.summary-head`）占一行，`.summary-actions` 自己占一行、`justify-content: center` 居中。
+`typings.d.ts` 按项目惯例只声明小程序端用得到的东西（事件、页面生命周期、云能力等），**用到新接口要同步补进去**，否则 `tsc --noEmit` 会先报错。
 
 ### 已支持课程
 
@@ -102,17 +81,17 @@
 - [x] `ac`：计算机组成原理
 - [x] `os`：操作系统课程
 
-全部课程都在同一个小程序里，首页登录后列出所有课程（清单来自 `data/catalog.ts`）。后台 `agents` 中对应值为 `true` 的课程显示「进入练习」，点击进入 `/images/<课程 ID>/pages/quiz/quiz?kind=<课程 ID>`（地址由 `services/registry.ts` 的 `getCourseEntryUrl()` 生成）；未开通课程置灰显示「未开通」，点击提示联系管理员。答题页会校验 URL 传入的课程是否已授权，防止绕过首页直接进入未付费题库。每门课程的答题统计、专题进度与错题本按课程 ID 分开保存，互不干扰。
+首页登录后列出所有课程（清单来自 `data/catalog.ts`）。后台 `agents` 中对应值为 `true` 的课程显示「进入练习」，点击后跳到 `pages/webview/webview?course=<课程 ID>`，由 `<web-view>` 打开 `services/runtime-config.ts` 的 `webEntryUrl`（`buildWebEntryUrl()` 保留入口原有 query 并追加 `view=topics&course=<课程 ID>`）；未开通课程置灰显示「未开通」，点击提示联系管理员。小程序只展示授权，实际答题权限由网页端账号表 `user.json` 决定。
 
-### 小程序分包（images/<课程>/）
+### 小程序入口（web-view）
 
-小程序主包上限 2MB、单个分包上限 2MB、总包上限 20MB；微信规定「分包不能使用其它分包的资源，主包也不能引用分包私有资源」，而题目插图（`data/images/`，4MB+）必须和渲染它的答题页待在同一个包里，所以：
+小程序已瘦身为「微信登录 + 授权展示 + web-view 承载页」，不再内置答题页、题库与插图，主包约 153 KB、无分包：
 
-- **每门课一个自包含分包** `images/<课程>/`：`pages/quiz/*`（答题页副本）、`data/topic-<课程>.ts`（题库副本）、`images/*.png`（该课程题库引用到的插图）。答题页副本的 `../../services|types` 相对导入会加深为 `../../../../`，并在 import 块后注入一行 `registerAgentBank("<课程>", require("../../data/topic-<课程>"))`——主包侧的 `services/registry.ts` 不再静态 `require` 任何题库，分包页面加载时把自己的题库注册进主包注册表。
-- **主包**只剩 `pages/index`、`services/*`、`types/*`、`data/access.ts`、`data/catalog.ts`（`build:mp` 生成的课程标题 / 专题数 / 题量，供首页展示，约 1KB）与 `app.*`，约 160KB。
-- **`data/` 原地不动**：网页端、组卷脚本与 SEA 仍直接读 `data/topic-*.ts` 与 `data/images/`；分包是生成物（`npm run build:mp` 产出 `images/`，已 gitignore），`data/catalog.ts` 是入库的生成文件。改了题库、插图或 `pages/quiz/` 后都要重跑 `npm run build:mp`。`project.config.json` 的 `scripts.beforePreview` / `beforeUpload` 会在预览与上传前自动重跑它；`scripts/miniprogram-release-check.ts` 会核对分包是否与源一致、单包与主包（估算）是否超 2MB。
-- `project.config.json` 的 `packOptions.ignore` 把 `data/images`、`pages/quiz`、`dist` 与 7 个 `data/topic-*.ts` 都排除出主包——漏掉任何一条，主包都会把题库或图片重新带进去。
-- 图片路径：题库里仍是 `images/x.png`；小程序端 `resolveMiniProgramImage(src, 课程 id)` 解析成 `/images/<课程>/images/x.png`，网页端仍是 `/images/x.png`。
+- `app.json` 只声明 `pages/index/index` 与 `pages/webview/webview`；`pages/webview` 只有一个铺满全屏的 `<web-view>`，通过 `binderror` 在加载失败时提示检查业务域名配置。
+- `<web-view>` 要求**企业/组织主体**，且网页域名必须在小程序管理后台配置为「业务域名」并把校验文件放到域名根目录；`webEntryUrl` 留空时首页点击课程提示未配置。微信不支持个人主体使用 web-view。
+- `data/` 原地不动：网页端、组卷脚本与 Go 单文件仍直接读 `data/topic-*.ts` 与 `data/images/`；`data/catalog.ts` 是入库的课程目录（由题库真源统计，与 `scripts/topic-bank.test.ts` 对齐）。
+- `project.config.json` 的 `packOptions.ignore` 把 `data/images`、`dist` 与 7 个 `data/topic-*.ts` 排除出主包——漏掉任何一条，主包都会把题库或图片重新带进去。
+- 图片路径：题库里仍是 `images/x.png`，网页端由 Go 服务端从 `/images/x.png` 提供。
 
 首页顶部按钮随登录态变化：未登录（或登录失败）时是「微信登录 / 重新登录」，已登录后变成「**刷新授权**」并多出一个「退出登录」。刷新授权就是重跑一次 `resolveUserSession()`，把后台最新的 `agents` 拉下来——管理员刚开通某门课时，学员点一下即可，不必卸载重进。「退出登录」走 `wx.showModal` 确认后调 `services/purchase.ts` 的 `clearUserSession()`，清掉本地会话与本地测试 openid，页面回到未登录态。
 
@@ -131,7 +110,7 @@ module.exports = {
 }
 ```
 
-- 小程序端主包的 `services/registry.ts` 只读 `data/catalog.ts`（`npm run build:mp` 由题库 `_config` 统计出的标题 / 专题数 / 题量），不再静态 `require` 题库；完整题库在各自分包里，由分包答题页注入的 `registerAgentBank()` 注册。`scripts/topic-bank.test.ts` 与 `scripts/miniprogram-packages.test.ts` 核对 `data/catalog.ts`、分包内容与 `data/topic-*.ts` 一一对应（改了题库没重跑 `npm run build:mp` 会在这里红）。
+- 小程序端 `services/registry.ts` 只读 `data/catalog.ts`（标题 / 专题数 / 题量），不再静态 `require` 题库；`scripts/topic-bank.test.ts` 核对 `data/catalog.ts` 与 `data/topic-*.ts` 一一对应（改了题库没同步刷新 catalog 会在这里红）。
 - 课程 id 与题库文件名对齐：`data/topic-<id>.ts` 的 `<id>` 就是课程码（`py` / `408-*` / `ai-*`）。授权（`data/access.ts`、账号表 `user.json`、小程序 `user_profiles.agents`）、组卷配置（`templates/examif.json`）与产物命名都按同一个课程码走。
 - 网页端构建：`web/catalog.ts` 也直接读 `_config`（不再正则解析 `registry.ts`）。
 - 组卷脚本：`scripts/generate-exam.ts` 从 `bank._config` 取专题顺序与名称。
@@ -140,9 +119,9 @@ module.exports = {
 ### 新增一门课程（智能体）
 
 1. 新建题库 `data/topic-<id>.ts`（纯数据，`module.exports =` 之后必须是严格合法的 JSON 文本；文件名去掉 `topic-` 前缀就是课程 id），在 `_config` 里写好 `title`、`topicOrder`、`topicNameMap`；
-2. 跑 `npm run build:mp`：生成该课程的分包 `images/<id>/` 并刷新 `data/catalog.ts`（首页课程清单）；在 `app.json` 的 `subPackages` 里加一条 `{ "root": "images/<id>", "pages": ["pages/quiz/quiz"] }`（展示顺序在 `scripts/build-miniprogram-packages.ts` 的 `COURSE_ORDER` 里登记，未登记则按字母序排在末尾）；
-3. 在 `data/access.ts` 里加该课程的本地测试开关（生产不受它影响，开通由后台 `agents` 决定）；
-4. 跑 `node --test`：分包内容、`data/catalog.ts` 对齐、专题与题量校验都在 `scripts/topic-bank.test.ts` 与 `scripts/miniprogram-packages.test.ts` 里（改了题库或插图后都要重跑 `npm run build:mp`）；
+2. 按新题库的 `_config` 刷新 `data/catalog.ts`（首页课程清单，标题 / 专题数 / 题量）；小程序不再需要新增分包或 `app.json` 条目；
+3. 在 `data/access.ts` 里加该课程的本地测试开关（生产不受它影响，开通由后台 `agents` 与网页端账号表决定）；
+4. 跑 `node --test`：`data/catalog.ts` 对齐、专题与题量校验在 `scripts/topic-bank.test.ts` 里；
 5. 要出试卷的话，三处配套：`scripts/exam-courses.ts` 的 `COURSES` 加一行（`fillPerTopic` 与默认文件名）、`templates/examif.json` 补该课程的考试信息与 `layout`、新建入口 `scripts/generate-exam-<id>.ts`（照 `generate-exam-408-al.ts` 三行抄即可）。`layout` 要把「题量 × 分值」配平到 100 分；题库里缺哪类题就把该类题量写成 `0`，出卷时该大题会整段收缩（详见[试卷生成流水线](#试卷生成流水线)）。网页版「导出试卷」视图自动覆盖这门课，不用再改前端。
 
 ## 网页版实现
@@ -267,7 +246,7 @@ go run ./cmd/tutti accounts remove 张三                            # 删除
 
 ## 微信登录与开通（云函数）
 
-登录不再自建后台：`services/purchase.ts` 用 `wx.cloud.callFunction` 调 `login` 云函数（函数名在 `services/runtime-config.ts` 的 `loginFunctionName`），实现放在 `cloudfunctions/login/index.ts`（产物 `index.js` 由 `npm run build` 生成）——它用 `cloud.getWXContext()` 直接取调用者 openid，所以**不需要 AppSecret、不需要 HTTPS 域名与备案**。返回格式：
+登录不再自建后台：`services/purchase.ts` 用 `wx.cloud.callFunction` 调 `login` 云函数（函数名在 `services/runtime-config.ts` 的 `loginFunctionName`），实现放在 `cloudfunctions/login/index.ts`（产物 `index.js` 由 `npm run build` 生成）——它用 `cloud.getWXContext()` 直接取调用者 openid，所以**云函数本身不需要 AppSecret、不需要 HTTPS 域名与备案**（但 `web-view` 打开网页版另有业务域名要求，见「小程序入口」）。返回格式：
 
 ```json
 {
@@ -279,15 +258,13 @@ go run ./cmd/tutti accounts remove 张三                            # 删除
 }
 ```
 
-`openId` 也可命名为 `wechatOpenId`（小程序两种都认）。`agents` 的 key 是课程 ID，value 表示是否已开通：`cloudfunctions/login` 读的就是该用户在 `user_profiles` 文档里的 `agents` 字段，所以**开通课程 = 在云开发控制台把该用户文档的 `agents.<课程>` 改成 `true`**，改完让学员重新登录（会话缓存在 storage 里，不重登还是旧的开通情况）。集合还没建或读失败时，函数按「未开通」返回，不会把异常抛给小程序。
+`openId` 也可命名为 `wechatOpenId`（小程序两种都认）。`agents` 的 key 是课程 ID，value 表示是否已开通：`cloudfunctions/login` 读的就是该用户在 `user_profiles` 文档里的 `agents` 字段，所以**展示开通 = 在云开发控制台把该用户文档的 `agents.<课程>` 改成 `true`**，改完让学员点「刷新授权」（会话缓存在 storage 里，不重刷还是旧的开通情况）。集合还没建或读失败时，函数按「未开通」返回，不会把异常抛给小程序。小程序仅展示授权，答题准入由网页端 `user.json` 判定。
 
 本地开发不走云函数：`enableLocalWechatTestLogin=true` 时用 `wx.login` 的 code 生成本地测试 openid，并读 `data/access.ts` 当开通情况（见「扫码测试登录」）。生产配置里这个开关恒为 `false`，自检会校验。云函数调用失败时退回本地缓存会话，不会把已登录的学员踢下线；首次登录就失败的话，首页会显示 `getLastLoginFailure()` 给出的原因（例如「确认云开发里已上传 cloudfunctions/login」），而不是笼统的「未读取到可用授权」。
 
-## 用户数据库
+## 小程序授权数据（只读展示）
 
-数据库入口在 `services/user-db.ts`，使用微信云数据库集合 `user_profiles`。每个微信用户一条记录，按 `wechatOpenId` 查询和更新。
-
-记录结构：
+小程序只用微信云数据库集合 `user_profiles` 存授权展示数据，`cloudfunctions/login` 按 `getWXContext()` 取到的 openid 读取其中的 `agents` 字段：
 
 ```json
 {
@@ -295,28 +272,11 @@ go run ./cmd/tutti accounts remove 张三                            # 删除
   "agents": {
     "py": true,
     "ai-ml": false
-  },
-  "wrongQuestions": [],
-  "stats": {
-    "py": {
-      "rightNum": 0,
-      "wrongNum": 0,
-      "totalNum": 0
-    }
-  },
-  "progress": {
-    "py": {
-      "topicDone": {
-        "var": 0
-      }
-    }
-  },
-  "createdAt": 0,
-  "updatedAt": 0
+  }
 }
 ```
 
-保存内容包括微信 ID、题库购买情况、错题记录、答题统计和答题进度。`wrongQuestions` 的元素结构（可读答案与解析）见上文[「错题记录」](#错题记录)。答题、移除错题与重置时会自动同步当前课程的数据；云数据库读写失败时答题页降级为本地使用并弹 toast，不会白屏。
+`agents` 的 key 是课程 ID，value 为 `true` 时首页展示「进入练习」。错题记录、答题统计与专题进度不再写入云数据库，全部由网页端 `${TUTTI_DATA_DIR}` 保存；管理员开通课程时须同时更新 `user_profiles.agents`（小程序展示）与网页端 `user.json` 的 `unlocked`（答题授权真源）。
 
 ## 本地开发
 
@@ -333,7 +293,7 @@ const access: Record<string, boolean> = {
 };
 ```
 
-将某门课程改为 `true` 后，扫码登录即可进入对应题库。这条路只在开发配置生效；生产环境走 `login` 云函数 + `user_profiles.agents`（见[微信登录与开通](#微信登录与开通云函数)），`enableLocalWechatTestLogin=false` 时完全不读 `data/access.ts`。
+将某门课程改为 `true` 后，扫码登录即可看到该课程的「进入练习」入口（需同时配置 `webEntryUrl` 才能打开网页版）。这条路只在开发配置生效；生产环境走 `login` 云函数 + `user_profiles.agents`（见[微信登录与开通](#微信登录与开通云函数)），`enableLocalWechatTestLogin=false` 时完全不读 `data/access.ts`。
 
 ### 测试与自检
 
@@ -348,7 +308,7 @@ Go 侧接口测试会临时起服务，并把会话数据全部指向临时目�
 
 出卷链路的回归在 `internal/examexport`（与 Node 基准差分）与 `internal/httpapi`，四件事各钉一条：**缺题收缩**（al/py 没有计算题时段落与题号必须连续、五段齐全时输出逐字符不变）、**输入清洗**（脚本标签 / `{{占位符}}` / 反引号进不了卷面，文件名只由服务端拼）、**权限与题量**（学员只能出已开通的题库，请求里塞 `singleCount` 不改变出卷规模）、**资产态**（`templates/` 与题库以 `go:embed` 快照形态仍能出卷）。
 
-小程序侧的用例在 `scripts/miniprogram-quiz.test.ts`：组卷队列（`buildPracticeQueue` 的范围、题量、缺口、题目结构）与错题去重都直接加载 `services/quiz-engine.ts` 断言；另外两条静态检查守的是「改了 `data` 字段名忘了改 wxml」这类只在真机上暴露的错误——`pages/*/*.wxml` 里的每个 `bindtap` 都要在页面 `.ts` 里有同名方法，每个 `{{变量}}` 都要在页面 `data` 里声明。
+共享答题引擎的用例在 `scripts/miniprogram-quiz.test.ts`：组卷队列（`buildPracticeQueue` 的范围、题量、缺口、题目结构）与错题去重都直接加载 `services/quiz-engine.ts` 断言；另外两条静态检查守的是「改了 `data` 字段名忘了改 wxml」这类只在真机上暴露的错误——`pages/*/*.wxml` 里的事件绑定（含 `binderror`）都要在页面 `.ts` 里有同名方法，每个 `{{变量}}` 都要在页面 `data` 里声明。
 
 ## 部署清单
 
@@ -365,13 +325,14 @@ Go 侧接口测试会临时起服务，并把会话数据全部指向临时目�
 `node scripts/miniprogram-release-check.ts` 逐项自检（`[手工]` 项脚本判不了，需人工确认）：
 
 - [x] 生产登录走 `login` 云函数：`cloudfunctions/login` 已入库（`cloud.getWXContext()` 取 openid，不需要 AppSecret 与备案域名），`project.config.json` 配了 `cloudfunctionRoot`，`services/purchase.ts` 用 `wx.cloud.callFunction` 调它——这三条自检逐项核对
-- [x] 按课程拆分的分包已生成且不超限：`npm run build:mp` 产出 `images/<课程>/`（答题页副本 + 题库副本 + 插图，单包 ≤ 2MB），主包只剩首页与共享服务（估算约 160KB）；自检会核对分包与源一致、`data/catalog.ts` 未过期、`packOptions.ignore` 已排除 `data/images`、`pages/quiz`、`dist` 与 7 个 `data/topic-*.ts`
+- [x] 小程序无分包、主包不超 2MB（估算约 153 KB）：`app.json` 只声明首页与 `web-view` 承载页，`packOptions.ignore` 已排除 `data/images`、`dist` 与 7 个 `data/topic-*.ts`
 - [ ] `cloudfunctions/login` 已上传到云开发：开发者工具里右键该目录 →「上传并部署：云端安装依赖」`[手工]`
-- [ ] 云开发控制台建好 `user_profiles` 集合，权限设为「仅创建者可读写」；开通课程就是改该用户文档的 `agents.<课程>` 为 `true`，改完让学员重新登录 `[手工]`
-- [x] 生产开通由登录云函数按 `user_profiles.agents` 决定（本地测试开关是 `data/access.ts`，只在开发配置生效：`enableLocalWechatTestLogin=false` 时完全不读；自检会校验这个开关没被改回来）
-- [ ] trial 体验版真机跑通再提审
+- [ ] 云开发控制台建好 `user_profiles` 集合，权限设为「仅创建者可读写」；展示开通改该用户文档的 `agents.<课程>` 为 `true`，同时在网页端账号表开通对应课程 `[手工]`
+- [ ] 小程序后台已配置业务域名与校验文件，`services/runtime-config.ts` 的 `PRODUCTION_RUNTIME_CONFIG.webEntryUrl` 填好同源 HTTPS 地址（个人主体不支持 `web-view`）`[手工]`
+- [x] 生产授权展示由登录云函数按 `user_profiles.agents` 决定（本地测试开关是 `data/access.ts`，只在开发配置生效：`enableLocalWechatTestLogin=false` 时完全不读；自检会校验这个开关没被改回来）
+- [ ] trial 体验版真机跑通：微信登录、授权展示、点击课程打开网页版、答题与错题本 `[手工]`
 
-自检脚本顺带会查：`appid` 是否已填、`project.config.json` 有没有漏排除 `web/`、`scripts/`、`docs/`、`templates/`、`outputs/`、`cloudfunctions/`、`data/images`、`pages/quiz`、`dist` 与题库（否则包体白涨）、`app.json` 声明的主包 / 分包页面文件是否齐全、分包与主包体积是否超 2MB、以及各题库 `_config`、`data/catalog.ts` 与分包内容是否对齐。
+自检脚本顺带会查：`appid` 是否已填、`project.config.json` 有没有漏排除 `web/`、`scripts/`、`docs/`、`templates/`、`outputs/`、`cloudfunctions/`、`data/images`、`dist` 与题库（否则包体白涨）、`app.json` 声明的页面文件是否齐全、是否残留分包、主包体积是否超 2MB、以及 `webEntryUrl` 是否为 HTTPS。
 
 ## 试卷生成流水线
 

@@ -10,8 +10,12 @@ import {
   resolveUserSession,
   restoreUserSession,
 } from "../../services/purchase";
-import { CourseOption, getCourseEntryUrl, listAgentCourses } from "../../services/registry";
-import { MISSING_CONFIG_MESSAGE, hasMissingProductionConfig } from "../../services/runtime-config";
+import { CourseOption, listAgentCourses } from "../../services/registry";
+import {
+  MISSING_CONFIG_MESSAGE,
+  RUNTIME_CONFIG,
+  hasMissingProductionConfig,
+} from "../../services/runtime-config";
 
 type LoginState = "idle" | "loading" | "ready" | "denied";
 
@@ -163,14 +167,25 @@ Page<IndexData, IndexPageInstance>({
       return;
     }
 
+    if (!RUNTIME_CONFIG.webEntryUrl) {
+      wx.showModal({
+        title: "网页入口未配置",
+        content:
+          "请联系管理员在 services/runtime-config.ts 填写 webEntryUrl，并在小程序后台配置业务域名。",
+        showCancel: false,
+      });
+      return;
+    }
+
+    // 答题统一在网页端：web-view 承载页按 webEntryUrl 打开网页版，并带上课程参数。
     wx.navigateTo({
-      url: getCourseEntryUrl(kind),
+      url: `/pages/webview/webview?course=${encodeURIComponent(kind)}`,
     });
   },
 
 });
 
-// 全部课程都内置在同一小程序里，是否可进入只取决于后台返回的授权。
+// 小程序只做微信身份识别与授权展示；课程目录由 data/catalog.ts 提供，与题库真源逐项对齐。
 function buildCourseCards(session: UserSession | null): CourseCard[] {
   return listAgentCourses().map((course) => {
     const unlocked = Boolean(session && session.agents[course.id] === true);

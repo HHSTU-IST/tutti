@@ -25,8 +25,8 @@ function topicFileIds() {
     .sort();
 }
 
-// 小程序按课程拆了分包后，主包里的课程目录是 data/catalog.ts（由
-// scripts/build-miniprogram-packages.ts 依据题库生成）；这里按行解析出条目做核对。
+// 小程序首页只带轻量课程目录 data/catalog.ts（与题库真源逐项核对后入库）；
+// 这里按行解析出条目做核对。
 function catalogEntries() {
   const source = fs.readFileSync(CATALOG_PATH, "utf8");
   return Array.from(source.matchAll(/^\s*(\{[^\n]*\}),?\s*$/gm), (match) => JSON.parse(match[1]));
@@ -83,7 +83,7 @@ test("data/catalog.ts 的课程清单与 data/topic-*.ts 一一对应，且标�
   assert.deepEqual(
     entries.map((entry) => entry.id).sort(),
     ids,
-    "data/catalog.ts 与 data/topic-*.ts 必须一一对应：改了题库后运行 npm run build:mp 重新生成",
+    "data/catalog.ts 与 data/topic-*.ts 必须一一对应：改了题库后同步刷新课程目录",
   );
 
   entries.forEach((entry) => {
@@ -91,7 +91,7 @@ test("data/catalog.ts 的课程清单与 data/topic-*.ts 一一对应，且标�
     assert.deepEqual(
       { title: entry.title, topicCount: entry.topicCount, questionTotal: entry.questionTotal },
       expected,
-      `data/catalog.ts 里 ${entry.id} 的统计与题库不一致（过期）：运行 npm run build:mp 重新生成`,
+      `data/catalog.ts 里 ${entry.id} 的统计与题库不一致（过期）：同步刷新课程目录`,
     );
   });
 });
@@ -145,20 +145,19 @@ test("题库真源只有一份：data/ 下不该再留旧的 topic-*.js", () => 
   assert.deepEqual(
     leftovers,
     [],
-    `data/ 下还留着旧的 JS 题库：${leftovers.join("、")}——网页端与小程序读的都是 .ts`,
+    `data/ 下还留着旧的 JS 题库：${leftovers.join("、")}——网页端与 Go 服务端读的都是 .ts`,
   );
 });
 
-test("主包注册表不再 require 任何题库（题库随各自分包下发，否则主包会被 7 份题库挤爆 2MB）", () => {
+test("小程序主包注册表不引用题库（题库只在网页端与 Go 产物中加载）", () => {
   const source = fs.readFileSync(REGISTRY_PATH, "utf8");
 
   assert.doesNotMatch(
     source,
     /require\("\.\.?\/?\.\.?\/data\/topic-|from "\.\.\/data\/topic-/,
-    "services/registry.ts 又直接引用了题库：主包只该读 data/catalog.ts，题库在 images/<课程>/data/ 里",
+    "services/registry.ts 又直接引用了题库：小程序主包只该读 data/catalog.ts，否则会被 7 份题库挤爆 2MB",
   );
-  assert.match(source, /from "\.\.\/data\/catalog"/, "services/registry.ts 应改为读 data/catalog.ts");
-  assert.match(source, /registerAgentBank/, "services/registry.ts 应提供 registerAgentBank 给分包答题页注册题库");
+  assert.match(source, /from "\.\.\/data\/catalog"/, "services/registry.ts 应读 data/catalog.ts");
 });
 
 test("题库 _config 声明的课程标题与专题与题库内容完全对齐", () => {

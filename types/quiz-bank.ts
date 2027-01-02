@@ -5,7 +5,7 @@ export type DifficultyLevel = "易" | "中" | "难";
 export interface ChoiceQuestion {
   /**
    * 题干/选项/解析：纯文本，可含内嵌图片标记 `![图](images/xxx.png)`（路径相对 data/，
-   * 详见 services/content.ts）。换行用 `\n`。
+   * 网页端由 web/app.ts 分段渲染，Go 服务端从 /images/<file> 提供）。换行用 `\n`。
    */
   question: string;
   options: string[];

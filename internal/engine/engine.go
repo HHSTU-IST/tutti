@@ -1,15 +1,15 @@
 // Package engine 是 services/quiz-engine.ts 在 Go 侧的对应实现，只覆盖服务端经过的那一面。
 //
 // 这个文件的存在理由不是「再写一遍引擎」，而是「两份实现必须逐字节等价」：
-// Node 侧的引擎被小程序分包与网页服务端共用，是项目不变量；移植成 Go 之后，
+// Node 侧的引擎被网页服务端与工具链共用，是项目不变量；移植成 Go 之后，
 // 等价性由 scripts/engine-golden.ts 导出的真实题库基准逐字节钉住
 // （见 internal/banks/contract_test.go），而不是靠源码评审。
 //
 // 有意不移植的部分：
 //   - makeQuestionId / raw / id：网页端的题目对象（web/banks.ts 的 buildItem）不透出这些字段，
-//     它们只在小程序页面里当列表 key 用；带 Date.now 与 Math.random 的 id 本身也不追求复现。
+//     带 Date.now 与 Math.random 的 id 本身也不追求复现。
 //   - buildPracticeQueue / formatExplain / dedupeWrongQuestions / upsertWrongQuestion：
-//     只被 images/**/pages/quiz/quiz.ts 调用，服务端一行都不碰。
+//     只被 Node 侧测试与工具链调用，服务端一行都不碰。
 package engine
 
 import (

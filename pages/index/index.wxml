@@ -4,12 +4,12 @@
       <view class="brand-mark">✓</view>
       <view>
         <view class="brand-name">刷题助手</view>
-        <view class="brand-subtitle">微信登录后自动加载已购买题库</view>
+        <view class="brand-subtitle">微信登录查看已开通题库，进入网页版练习</view>
       </view>
     </view>
 
-    <view class="hero-title">专注练习、错题回看、进度追踪</view>
-    <view class="hero-copy">全部课程题库已内置在本小程序，登录后按购买情况逐科开放。</view>
+    <view class="hero-title">微信识别身份 · 网页版专注练习</view>
+    <view class="hero-copy">课程授权在小程序查看，答题、错题本与试卷导出统一在网页版完成。</view>
 
     <view class="hero-actions">
       <button
@@ -49,7 +49,7 @@
 
     <view wx:if="{{courseList.length}}" class="course-section">
       <view class="section-title">课程题库</view>
-      <view class="section-hint muted">未开通的课程请联系管理员开通，开通后点上方「刷新授权」即可进入，不用重新进入小程序。</view>
+      <view class="section-hint muted">未开通的课程请联系管理员开通，开通后点上方「刷新授权」即可进入网页版，不用重新进入小程序。</view>
       <view
         wx:for="{{courseList}}"
         wx:key="id"

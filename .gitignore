@@ -19,7 +19,7 @@
 .tmp*
 .workbuddy
 dist
-# 小程序分包生成物（scripts/build-miniprogram-packages.ts 产出，不入库）
+# 历史小程序分包生成物目录（已改为 web-view 入口，不再生成；勿误提交根 images/）
 /images/
 miniprogram_npm
 node_modules

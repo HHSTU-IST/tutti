@@ -12,12 +12,11 @@ const RUNTIME_CONFIG_PATH = path.join(__dirname, "../services/runtime-config.ts"
 const MINIPROGRAM_SOURCES = [
   "app.ts",
   "pages/index/index.ts",
-  "pages/quiz/quiz.ts",
+  "pages/webview/webview.ts",
   "services/device.ts",
   "services/purchase.ts",
   "services/registry.ts",
   "services/runtime-config.ts",
-  "services/user-db.ts",
   "types/quiz-bank.ts",
 ];
 
@@ -58,6 +57,8 @@ test("云数据库与授权来源自检项通过", () => {
   assert.equal(levels["生产授权走登录云函数"], "ok");
   assert.equal(levels["页面文件齐全"], "ok");
   assert.equal(levels["上传包排除项齐全"], "ok");
+  assert.equal(levels["小程序不含分包"], "ok");
+  assert.equal(levels["主包体积（估算）不超 2MB"], "ok");
 });
 
 test("parseRuntimeConfigBlock 能读到生产配置的字段", () => {
@@ -100,7 +101,7 @@ test("wxml 绑定的事件在对应页面里都有实现方法", () => {
     const wxml = fs.readFileSync(wxmlPath, "utf8");
     const source = fs.readFileSync(wxmlPath.replace(/\.wxml$/, ".ts"), "utf8");
     const handlers = Array.from(
-      wxml.matchAll(/bind(?:tap|input|change|confirm|blur|focus)="([\w$]+)"/g),
+      wxml.matchAll(/bind(?:tap|input|change|confirm|blur|focus|error)="([\w$]+)"/g),
       (match) => match[1],
     );
 

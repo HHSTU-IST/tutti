@@ -1,14 +1,5 @@
 {
-  "pages": ["pages/index/index"],
-  "subPackages": [
-    { "root": "images/py", "pages": ["pages/quiz/quiz"] },
-    { "root": "images/408-ac", "pages": ["pages/quiz/quiz"] },
-    { "root": "images/408-al", "pages": ["pages/quiz/quiz"] },
-    { "root": "images/ai-cv", "pages": ["pages/quiz/quiz"] },
-    { "root": "images/ai-ml", "pages": ["pages/quiz/quiz"] },
-    { "root": "images/408-nw", "pages": ["pages/quiz/quiz"] },
-    { "root": "images/408-os", "pages": ["pages/quiz/quiz"] }
-  ],
+  "pages": ["pages/index/index", "pages/webview/webview"],
   "window": {
     "navigationBarTitleText": "刷题助手",
     "navigationBarBackgroundColor": "#ffffff",

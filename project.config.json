@@ -1,10 +1,6 @@
 {
   "miniprogramRoot": "./",
   "cloudfunctionRoot": "cloudfunctions/",
-  "scripts": {
-    "beforePreview": "node scripts/build-miniprogram-packages.ts",
-    "beforeUpload": "node scripts/build-miniprogram-packages.ts"
-  },
   "setting": {
     "es6": true,
     "postcss": true,
@@ -82,10 +78,6 @@
       },
       {
         "value": "data/images",
-        "type": "folder"
-      },
-      {
-        "value": "pages/quiz",
         "type": "folder"
       },
       {

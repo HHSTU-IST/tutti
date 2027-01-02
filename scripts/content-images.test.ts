@@ -3,36 +3,19 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
-const {
-  parseContentSegments,
-  collectContentImages,
-  stripContentImages,
-  resolveMiniProgramImage,
-} = require("../services/content.ts");
 const { normalizeQuestion } = require("../services/quiz-engine.ts");
 const { loadTopicBank } = require("./load-topic-bank.ts");
 
 const DATA_DIR = path.join(__dirname, "../data");
+const IMAGE_TOKEN = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 
-test("正文图片标记切成文本 / 图片片段，图片路径可由两端各自解析", () => {
-  const text = "题干第一行\n![图](images/408-2024-4-1.png)\n后半句";
-  const segments = parseContentSegments(text);
-  assert.deepEqual(segments, [
-    { kind: "text", text: "题干第一行\n" },
-    { kind: "image", src: "images/408-2024-4-1.png", alt: "图" },
-    { kind: "text", text: "\n后半句" },
-  ]);
+function collectContentImages(text) {
+  return Array.from(String(text || "").matchAll(IMAGE_TOKEN), (match) => match[2]);
+}
 
-  const resolved = parseContentSegments(text, (src) => resolveMiniProgramImage(src, "408-al"));
-  assert.equal(resolved[1].src, "/images/408-al/images/408-2024-4-1.png");
-
-  assert.deepEqual(collectContentImages("a ![图](images/a.png) b ![x](images/b.jpg) ![again](images/a.png)"), [
-    "images/a.png",
-    "images/b.jpg",
-  ]);
-  assert.equal(stripContentImages("前文\n![图](images/a.png)\n后文"), "前文\n\n后文");
-  assert.deepEqual(parseContentSegments("没有图片的纯文本"), [{ kind: "text", text: "没有图片的纯文本" }]);
-});
+function stripContentImages(text) {
+  return String(text || "").replace(IMAGE_TOKEN, "");
+}
 
 test("fixedOptions 的单选题不打乱选项顺序，直接按原下标判分", () => {
   const raw = {
