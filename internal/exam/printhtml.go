@@ -233,29 +233,82 @@ const printCSS = "@page { size: B5; margin: 25.4mm 25mm 25.4mm 35mm; }\n" +
 	"@media print { .toolbar { display: none; } .sheet { max-width: none; margin: 0; padding: 0; box-shadow: none; } }"
 
 // RenderPrintableHTML 出一份试卷的自包含打印页：试卷在前，答案卷另起一页。
+// 等价于按内置「黄河科技学院」格式出页，保留这个入口给 CLI 与契约基准。
 func RenderPrintableHTML(paper, answer, title string) string {
+	return RenderPrintableHTMLWithFormat(paper, answer, title, DefaultPrintStyle)
+}
+
+// RenderPrintableHTMLWithFormat 按指定导出格式出一份打印页。
+func RenderPrintableHTMLWithFormat(paper, answer, title string, style PrintStyle) string {
+	return renderPrintableDocument(paper, answer, title, style, true)
+}
+
+const previewPaperMarkdown = "# 黄河科技学院2026-2027学年第一学期期末考试\n" +
+	"\n" +
+	"# 《课程名称》试题（A卷）\n" +
+	"\n" +
+	"试卷代码：010822405\n" +
+	"\n" +
+	"适用对象：2024级普本专业\n" +
+	"\n" +
+	"## 注意事项\n" +
+	"\n" +
+	"1. 本试卷与答题纸分开，请将答案写在答题纸上。\n" +
+	"\n" +
+	"## 一、单项选择题（每小题 2 分，共 20 分）\n" +
+	"\n" +
+	"1. 下列关于数据结构与算法的说法中，正确的是（　）\n" +
+	"\n" +
+	"(A)算法是程序的灵魂 (B)数据结构只研究存储 (C)算法不依赖数据结构 (D)两者互不相关\n" +
+	"\n" +
+	"## 二、简答题（每小题 10 分，共 20 分）\n" +
+	"\n" +
+	"1. 简述算法与数据结构的关系。"
+
+const previewAnswerMarkdown = "## 一、单项选择题\n" +
+	"\n" +
+	"1. A\n" +
+	"\n" +
+	"## 二、简答题\n" +
+	"\n" +
+	"### 1. 算法与数据结构的关系\n" +
+	"\n" +
+	"算法是解决问题的步骤，数据结构是组织数据的方式，二者相互依存。"
+
+// RenderPreviewHTML 给格式助手做实时预览：用同一套 CSS 渲染一段固定的示例卷面，
+// 不显示打印工具栏。预览与实际导出的差异只剩卷面文字本身。
+func RenderPreviewHTML(style PrintStyle) string {
+	return renderPrintableDocument(previewPaperMarkdown, previewAnswerMarkdown, "导出格式预览", style, false)
+}
+
+func renderPrintableDocument(paper, answer, title string, style PrintStyle, withToolbar bool) string {
 	if title == "" {
 		title = "试卷"
 	}
 	safeTitle := EscapeHTML(title)
 
-	return strings.Join([]string{
+	lines := []string{
 		"<!DOCTYPE html>",
 		`<html lang="zh-CN">`,
 		"<head>",
 		`<meta charset="utf-8">`,
 		`<meta name="viewport" content="width=device-width, initial-scale=1">`,
 		"<title>" + safeTitle + "</title>",
-		"<style>\n" + printCSS + "\n</style>",
+		"<style>\n" + CSSForStyle(style) + "\n</style>",
 		"</head>",
 		"<body>",
-		`<div class="toolbar"><button type="button" onclick="window.print()">打印 / 存为 PDF</button></div>`,
+	}
+	if withToolbar {
+		lines = append(lines, `<div class="toolbar"><button type="button" onclick="window.print()">打印 / 存为 PDF</button></div>`)
+	}
+	lines = append(lines,
 		`<main class="sheet">`,
 		RenderMarkdownBlocks(paper),
-		`<section class="answer">` + "\n" + RenderMarkdownBlocks(answer) + "\n</section>",
+		`<section class="answer">`+"\n"+RenderMarkdownBlocks(answer)+"\n</section>",
 		"</main>",
 		"</body>",
 		"</html>",
 		"",
-	}, "\n")
+	)
+	return strings.Join(lines, "\n")
 }

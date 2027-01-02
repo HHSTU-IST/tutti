@@ -190,7 +190,12 @@ Node 侧现在靠 22.6+ 的原生类型剥离：`web/banks.ts` 直接 `require("
 | POST | `/api/quiz`               | 组卷，未开通返回 403                                                                                                                            |
 | POST | `/api/quiz/check`         | 判题，返回对错、正确答案、解析                                                                                                                  |
 | GET  | `/api/exam/options`       | 导出试卷的候选：可导出的课程、`examif.json` 里的模板、年级、卷别；**只列该账号已开通的题库**                                                    |
-| POST | `/api/exam/export`        | 按模板组卷，返回 `{ baseName, markdown, answerMarkdown, html, counts, totalScore, warnings, spec }`；未开通 403，参数非法 400，**不落服务端盘** |
+| POST | `/api/exam/export`        | 按模板与导出格式组卷（可选 `formatId`，缺省为内置「黄河科技学院」），返回 `{ baseName, markdown, answerMarkdown, html, counts, totalScore, warnings, spec }`；未开通 403，参数非法 400，**不落盘**（仅把最近一次成功的打印 HTML 按会话暂存在内存，供下方预览路由使用） |
+| GET  | `/api/exam/export/preview` | 把当前会话最近一次导出的打印 HTML 原样以 `text/html` 返回，供导出结果「预览」的 iframe 打开；未导出过回 404 提示页；响应带预览专用 CSP（见下） |
+| GET  | `/api/exam/formats`       | 列出试卷导出格式（内置「黄河科技学院」在前，自定义格式在后）及可选字体、纸张；所有登录账号可读 |
+| POST | `/api/exam/formats`       | 新建（无 `id`）或更新（带自定义格式 `id`）导出格式，体为 `{ id?, name, style }`；**仅管理员**，内置格式不可改，样式字段与范围硬校验 |
+| POST | `/api/exam/formats/delete` | 删除一条自定义导出格式，体为 `{ id }`；**仅管理员**，内置格式不可删 |
+| GET  | `/api/exam/formats/preview?style=<JSON>` | 用查询串里的样式渲染固定示例卷面的自包含 HTML（`text/html`），供格式助手 iframe 实时预览；样式不合法回 400 的中文提示页；所有登录账号可调，不落盘 |
 
 导出试卷这条链路的实现要点（`web/exam-export.ts`）：
 
@@ -199,12 +204,13 @@ Node 侧现在靠 22.6+ 的原生类型剥离：`web/banks.ts` 直接 `require("
 - **卷面文本先清洗再入卷**：`courseName` / `paperCode` / `targetMajor` 来自输入框，会被剥掉控制字符、Markdown 结构记号与 `{{占位符}}` 并限长；下载文件名由服务端用「课程码-学年-学期-卷别」拼，用户输入进不了文件名。
 - **打印 HTML 自包含**：内联样式 + 常见 LaTeX 命令降级，不请求任何外部资源，机房断网也能打印与另存 PDF。纸张按 [设计文档](./design.md#word-导出格式) 的 B5 与页边距（上下 1 inch、右 2.5 cm、左 3.5 cm）来，直接打印和 pandoc 出的 Word 版分页感受一致。
 - **模板必须与课程自洽**：`templateKey` 属于哪门课由 `examif.json` 的 `courseCode` 决定，对不上直接 400（防「抬头写机器学习、文件名却是 cv」）。不传 `templateKey` 时只有「该课程恰好一份模板」才自动选定，多份模板必须显式选——按 `Object.keys` 顺序替用户挑，选错的年份和卷别很难被发现。
+- **导出格式预设与助手**：打印 HTML 的版式不再是一份写死的常量，而是 `exam.PrintStyle`（纸张、四边页边距、标题/大题标题/小标题/正文字体与字号、加粗、行距、段间距）。默认取值与旧 `printCSS` 逐项一致，记为内置格式**黄河科技学院**（`huanghekeji`）；用默认格式出页时仍逐字节复用旧 CSS 常量，契约基准不变。自定义格式由 `internal/exportformats` 存在数据目录 `export-formats.json`（临时文件 + 重命名原子写；启动无需迁移，文件损坏时跳过坏条目），写接口仅管理员可用。前端只传字体 id 与数值，服务端按白名单字体栈与范围校验后生成 CSS，**不接受任意 CSS 文本**；`/api/exam/formats/preview` 用同一份渲染函数出示例预览，所见即所得。**预览页必须走同源独立响应**：主应用的 CSP 是 `style-src 'self'`（不含 `unsafe-inline`），而 `blob:` / `srcdoc` 文档会继承父页 CSP，打印样式表写在 `<style>` 里会被拦掉、iframe 只剩裸文本；因此格式预览与导出预览各由服务端以 `text/html` 返回并单独挂预览 CSP（放行内联样式、`default-src 'none'`，导出预览因带「打印 / 存为 PDF」按钮再放行内联脚本），同时用 `frame-ancestors 'self'` 与 `X-Frame-Options: SAMEORIGIN` 允许被同源页面嵌入（覆盖默认的 `frame-ancestors 'none'` / `DENY`）。
 
 ### 已知限制
 
 - **题型为单/判/填/解答**：解答题无自动判分，先取参考答案再自评 `right` / `wrong`；新增题型要同时改 `services/quiz-engine.ts`（小程序与契约基准）、`web/banks.ts`（`internal/banks` 的 Node 基准）与 Go 侧 `internal/banks` / `internal/httpapi`（线上真正跑的那份）。
 - **前端视图状态写进 URL**：`?view=course|topics|quiz|summary|export&course=<id>&topic=<key>&count=<n>&type=<t>`，由 `web/app.ts` 的 `show()` / `restoreFromUrl()` 维护（编译产物 `app.js` 由 `npm run build` 生成、不入库）；改视图切换逻辑时这两处仍是同一份真源，只改 `.ts` 即可。导出页只把「选了哪门课」写进 URL，卷面文本不进地址栏。
-- **备份**：定期备份账号表 `user.json`（账号凭据与开通，默认在运行数据目录，`TUTTI_USERS_PATH` 可另指）与整个 `TUTTI_DATA_DIR`（会话数据）。
+- **备份**：定期备份账号表 `user.json`（账号凭据与开通，默认在运行数据目录，`TUTTI_USERS_PATH` 可另指）与整个 `TUTTI_DATA_DIR`（会话、错题本、自定义导出格式 `export-formats.json` 等运行数据）。
 
 ### 账号管理
 

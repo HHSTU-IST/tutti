@@ -873,6 +873,166 @@ select:focus {
   background: #fff;
 }
 
+.format-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.format-row select {
+  flex: 1 1 220px;
+  width: auto;
+}
+
+.format-row .ghost-btn,
+.format-row .link-btn {
+  width: auto;
+  margin-top: 0;
+  padding: 10px 14px;
+}
+
+.format-row .link-btn {
+  padding: 8px 4px;
+}
+
+.format-row .link-btn:disabled {
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.format-delete {
+  color: var(--bad);
+}
+
+.format-assistant {
+  margin-top: 18px;
+}
+
+.format-assistant-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.format-assistant-head h2 {
+  margin: 0;
+  font-size: calc(18px * var(--font-scale));
+}
+
+.format-assistant-head .hint {
+  margin: 6px 0 0;
+}
+
+.assistant-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 18px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.format-group {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px 14px;
+  margin: 0 0 12px;
+  min-width: 0;
+}
+
+.format-group legend {
+  padding: 0 6px;
+  color: var(--ink);
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 600;
+}
+
+.format-group > label {
+  margin-top: 0;
+}
+
+.format-grid {
+  margin-top: 0;
+  gap: 10px 12px;
+}
+
+.format-grid label {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+}
+
+.format-grid input[type="text"],
+.format-grid input[type="number"],
+.format-grid select {
+  padding: 8px 10px;
+  font-size: calc(14px * var(--font-scale));
+}
+
+.format-check {
+  display: flex;
+  align-items: flex-end;
+}
+
+.format-check label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 0;
+  color: var(--ink);
+  font-size: calc(14px * var(--font-scale));
+  cursor: pointer;
+}
+
+.format-check input {
+  width: auto;
+  accent-color: var(--primary);
+}
+
+.format-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.format-actions .primary-btn,
+.format-actions .ghost-btn {
+  width: auto;
+  margin-top: 0;
+  padding: 10px 18px;
+}
+
+/* 参数列很长，滚动调下面的项时预览列跟着吸顶，始终看得见效果。 */
+.format-preview-pane {
+  position: sticky;
+  top: 12px;
+}
+
+.format-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.format-preview-head .field-label,
+.format-preview-head .hint {
+  margin: 0;
+}
+
+.format-preview-frame {
+  width: 100%;
+  height: 620px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f2f3f5;
+}
+
 /* ---- 错题本 ---- */
 
 .wrong-toolbar {
@@ -1065,6 +1225,18 @@ select:focus {
   }
 
   .export-frame {
+    height: 50vh;
+  }
+
+  .assistant-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .format-preview-pane {
+    position: static;
+  }
+
+  .format-preview-frame {
     height: 50vh;
   }
 }

@@ -168,6 +168,15 @@
         <select id="export-template"></select>
         <p id="export-template-hint" class="muted hint"></p>
 
+        <label for="export-format">试卷导出格式</label>
+        <div class="format-row">
+          <select id="export-format"></select>
+          <button id="format-new" class="ghost-btn" type="button">新建格式</button>
+          <button id="format-edit" class="ghost-btn" type="button" hidden>编辑当前</button>
+          <button id="format-delete" class="link-btn format-delete" type="button" hidden>删除</button>
+        </div>
+        <p id="export-format-hint" class="muted hint"></p>
+
         <div class="field-grid">
           <div>
             <label for="export-course-name">课程名称</label>
@@ -206,6 +215,179 @@
         </div>
         <p id="export-msg" class="error" role="status" aria-live="polite" tabindex="-1" hidden></p>
       </div>
+
+      <section id="format-assistant" class="card format-assistant" hidden>
+        <div class="format-assistant-head">
+          <div>
+            <h2 id="format-assistant-title">试卷导出格式助手</h2>
+            <p id="format-assistant-note" class="muted hint">
+              调整页面、标题字体与字号、行间距、段间距等，右侧实时预览；保存后即可在导出试卷时选用。
+            </p>
+          </div>
+          <button id="format-close" class="link-btn" type="button">关闭</button>
+        </div>
+
+        <div class="assistant-grid">
+          <div id="format-controls" class="format-controls">
+            <fieldset class="format-group">
+              <legend>基本信息</legend>
+              <label for="fmt-name">格式名称</label>
+              <input id="fmt-name" type="text" maxlength="40" autocomplete="off"
+                placeholder="例如：2026 版期末试卷" />
+            </fieldset>
+
+            <fieldset class="format-group">
+              <legend>页面</legend>
+              <div class="field-grid format-grid">
+                <div>
+                  <label for="fmt-pageSize">纸张</label>
+                  <select id="fmt-pageSize" data-style="pageSize"></select>
+                </div>
+                <div>
+                  <label for="fmt-marginTopMM">上边距（mm）</label>
+                  <input id="fmt-marginTopMM" data-style="marginTopMM" type="number" min="0" max="100"
+                    step="0.1" />
+                </div>
+                <div>
+                  <label for="fmt-marginRightMM">右边距（mm）</label>
+                  <input id="fmt-marginRightMM" data-style="marginRightMM" type="number" min="0" max="100"
+                    step="0.1" />
+                </div>
+                <div>
+                  <label for="fmt-marginBottomMM">下边距（mm）</label>
+                  <input id="fmt-marginBottomMM" data-style="marginBottomMM" type="number" min="0" max="100"
+                    step="0.1" />
+                </div>
+                <div>
+                  <label for="fmt-marginLeftMM">左边距（mm）</label>
+                  <input id="fmt-marginLeftMM" data-style="marginLeftMM" type="number" min="0" max="100"
+                    step="0.1" />
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="format-group">
+              <legend>标题（h1：学校抬头与试卷标题）</legend>
+              <div class="field-grid format-grid">
+                <div>
+                  <label for="fmt-titleFont">字体</label>
+                  <select id="fmt-titleFont" data-style="titleFont"></select>
+                </div>
+                <div>
+                  <label for="fmt-titleSizePT">字号（pt）</label>
+                  <input id="fmt-titleSizePT" data-style="titleSizePT" type="number" min="8" max="72"
+                    step="0.5" />
+                </div>
+                <div class="format-check">
+                  <label for="fmt-titleBold"><input id="fmt-titleBold" data-style="titleBold" type="checkbox" />
+                    加粗</label>
+                </div>
+                <div>
+                  <label for="fmt-titleSpacingAfterPX">段后间距（px）</label>
+                  <input id="fmt-titleSpacingAfterPX" data-style="titleSpacingAfterPX" type="number" min="0"
+                    max="120" step="1" />
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="format-group">
+              <legend>大题标题（h2：注意事项与各大题）</legend>
+              <div class="field-grid format-grid">
+                <div>
+                  <label for="fmt-sectionFont">字体</label>
+                  <select id="fmt-sectionFont" data-style="sectionFont"></select>
+                </div>
+                <div>
+                  <label for="fmt-sectionSizePT">字号（pt）</label>
+                  <input id="fmt-sectionSizePT" data-style="sectionSizePT" type="number" min="6" max="48"
+                    step="0.5" />
+                </div>
+                <div class="format-check">
+                  <label for="fmt-sectionBold"><input id="fmt-sectionBold" data-style="sectionBold"
+                      type="checkbox" /> 加粗</label>
+                </div>
+                <div>
+                  <label for="fmt-sectionSpacingBeforePX">段前间距（px）</label>
+                  <input id="fmt-sectionSpacingBeforePX" data-style="sectionSpacingBeforePX" type="number"
+                    min="0" max="120" step="1" />
+                </div>
+                <div>
+                  <label for="fmt-sectionSpacingAfterPX">段后间距（px）</label>
+                  <input id="fmt-sectionSpacingAfterPX" data-style="sectionSpacingAfterPX" type="number"
+                    min="0" max="120" step="1" />
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="format-group">
+              <legend>小标题（h3：答案中的题目标题）</legend>
+              <div class="field-grid format-grid">
+                <div>
+                  <label for="fmt-subsectionFont">字体</label>
+                  <select id="fmt-subsectionFont" data-style="subsectionFont"></select>
+                </div>
+                <div>
+                  <label for="fmt-subsectionSizePT">字号（pt）</label>
+                  <input id="fmt-subsectionSizePT" data-style="subsectionSizePT" type="number" min="6" max="48"
+                    step="0.5" />
+                </div>
+                <div class="format-check">
+                  <label for="fmt-subsectionBold"><input id="fmt-subsectionBold" data-style="subsectionBold"
+                      type="checkbox" /> 加粗</label>
+                </div>
+                <div>
+                  <label for="fmt-subsectionSpacingBeforePX">段前间距（px）</label>
+                  <input id="fmt-subsectionSpacingBeforePX" data-style="subsectionSpacingBeforePX" type="number"
+                    min="0" max="120" step="1" />
+                </div>
+                <div>
+                  <label for="fmt-subsectionSpacingAfterPX">段后间距（px）</label>
+                  <input id="fmt-subsectionSpacingAfterPX" data-style="subsectionSpacingAfterPX" type="number"
+                    min="0" max="120" step="1" />
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="format-group">
+              <legend>正文（题干、选项、答案）</legend>
+              <div class="field-grid format-grid">
+                <div>
+                  <label for="fmt-bodyFont">字体</label>
+                  <select id="fmt-bodyFont" data-style="bodyFont"></select>
+                </div>
+                <div>
+                  <label for="fmt-bodySizePT">字号（pt）</label>
+                  <input id="fmt-bodySizePT" data-style="bodySizePT" type="number" min="6" max="48" step="0.5" />
+                </div>
+                <div>
+                  <label for="fmt-lineHeight">行间距（倍数）</label>
+                  <input id="fmt-lineHeight" data-style="lineHeight" type="number" min="1" max="3" step="0.05" />
+                </div>
+                <div>
+                  <label for="fmt-paragraphSpacingPX">段间距（px，段前/段后）</label>
+                  <input id="fmt-paragraphSpacingPX" data-style="paragraphSpacingPX" type="number" min="0"
+                    max="60" step="1" />
+                </div>
+              </div>
+            </fieldset>
+
+            <div class="format-actions">
+              <button id="format-save" class="primary-btn" type="button">保存格式</button>
+              <button id="format-preview-refresh" class="ghost-btn" type="button">刷新预览</button>
+              <button id="format-cancel" class="ghost-btn" type="button">取消</button>
+            </div>
+            <p id="format-msg" class="error" role="status" aria-live="polite" tabindex="-1" hidden></p>
+          </div>
+
+          <div class="format-preview-pane">
+            <div class="format-preview-head">
+              <span class="field-label">实时预览</span>
+              <span id="format-preview-state" class="muted hint" aria-live="polite"></span>
+            </div>
+            <iframe id="format-preview-frame" class="format-preview-frame" title="导出格式预览"></iframe>
+          </div>
+        </div>
+      </section>
 
       <div id="export-result" class="card export-result" hidden>
         <h2>已生成</h2>

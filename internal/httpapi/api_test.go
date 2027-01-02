@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -16,7 +17,9 @@ import (
 	"github.com/HHSTU-IST/tutti/internal/auth"
 	"github.com/HHSTU-IST/tutti/internal/banks"
 	"github.com/HHSTU-IST/tutti/internal/datadir"
+	"github.com/HHSTU-IST/tutti/internal/exam"
 	"github.com/HHSTU-IST/tutti/internal/examexport"
+	"github.com/HHSTU-IST/tutti/internal/exportformats"
 	"github.com/HHSTU-IST/tutti/internal/jsjson"
 	"github.com/HHSTU-IST/tutti/internal/jsrand"
 	"github.com/HHSTU-IST/tutti/internal/ratelimit"
@@ -89,6 +92,7 @@ func newHarness(t *testing.T, cfg Config) *harness {
 
 	h := &harness{t: t, authSvc: authSvc, bankSvc: bankSvc, logger: &collectLogger{}}
 	h.examSvc = examexport.New(assets.Bank(), bankSvc)
+	h.examSvc.Formats = exportformats.New(dir)
 
 	clock := func() time.Time { return time.UnixMilli(int64(h.ms)) }
 	throttle := ratelimit.NewThrottle(ratelimit.Limits{
@@ -908,6 +912,285 @@ func TestExamRoutes(t *testing.T) {
 		403, `{"error":"该课程尚未开通"}`)
 	assertReply(t, h.send(http.MethodPost, "/api/exam/export", `{"courseCode":"py","grade":"abcd"}`, withCookie(demoToken)),
 		400, `{"error":"年级无法识别：abcd（形如「2024级」）"}`)
+}
+
+func examStyleJSON(t *testing.T, mutate func(*exam.PrintStyle)) string {
+	t.Helper()
+	style := exam.DefaultPrintStyle
+	if mutate != nil {
+		mutate(&style)
+	}
+	raw, err := json.Marshal(style)
+	if err != nil {
+		t.Fatalf("编码样式失败: %v", err)
+	}
+	return string(raw)
+}
+
+type formatPayload struct {
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	Builtin bool            `json:"builtin"`
+	Style   exam.PrintStyle `json:"style"`
+}
+
+func TestExamFormatRoutes(t *testing.T) {
+	h := newHarness(t, closedConfig())
+	h.seedAccounts()
+	adminToken := h.login("admin", "Admin#pw")
+	demoToken := h.login("demo", "Demo#pw")
+
+	// 初始只有内置格式「黄河科技学院」，并且带出字体 / 纸张候选。
+	rec := h.send(http.MethodGet, "/api/exam/formats", "", withCookie(adminToken))
+	if rec.Code != 200 {
+		t.Fatalf("读取格式失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var list struct {
+		Formats   []formatPayload     `json:"formats"`
+		Fonts     []map[string]string `json:"fonts"`
+		PageSizes []string            `json:"pageSizes"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Formats) != 1 || list.Formats[0].ID != exam.BuiltinFormatID ||
+		list.Formats[0].Name != "黄河科技学院" || !list.Formats[0].Builtin {
+		t.Fatalf("内置格式不对: %+v", list.Formats)
+	}
+	if list.Formats[0].Style != exam.DefaultPrintStyle {
+		t.Fatalf("内置格式样式应等于默认样式: %+v", list.Formats[0].Style)
+	}
+	if len(list.Fonts) == 0 || len(list.PageSizes) == 0 {
+		t.Fatalf("字体/纸张候选为空: %+v", list)
+	}
+	// 普通学员也能读取格式（导出时只读选用），但不能写。
+	if rec := h.send(http.MethodGet, "/api/exam/formats", "", withCookie(demoToken)); rec.Code != 200 {
+		t.Fatalf("普通学员读取格式失败: %d %s", rec.Code, rec.Body.String())
+	}
+	styleA4 := examStyleJSON(t, func(style *exam.PrintStyle) {
+		style.PageSize = "A4"
+		style.TitleFont = "simhei"
+		style.TitleSizePT = 22
+		style.LineHeight = 1.9
+		style.ParagraphSpacingPX = 8
+	})
+	assertReply(t, h.send(http.MethodPost, "/api/exam/formats",
+		`{"name":"越权格式","style":`+styleA4+`}`, withCookie(demoToken)),
+		403, `{"error":"只有管理员可以修改导出格式"}`)
+
+	// 预览接口：样式走查询串，直接回自包含 HTML（格式助手把它嵌进同源 iframe）。
+	// 不能回 JSON 再让前端拼 blob：blob 文档会继承主应用 CSP，内联打印样式会被拦掉。
+	previewTarget := "/api/exam/formats/preview?style=" + url.QueryEscape(styleA4)
+	rec = h.send(http.MethodGet, previewTarget, "", withCookie(demoToken))
+	if rec.Code != 200 {
+		t.Fatalf("预览失败: %d %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+		t.Fatalf("预览 Content-Type = %q", ct)
+	}
+	previewHTML := rec.Body.String()
+	for _, needle := range []string{"size: A4;", "font-size: 22pt", "line-height: 1.9", "p { margin: 8px 0;"} {
+		if !strings.Contains(previewHTML, needle) {
+			t.Errorf("预览 HTML 缺少 %q", needle)
+		}
+	}
+	if strings.Contains(previewHTML, `class="toolbar"`) {
+		t.Error("预览页不应包含打印工具栏")
+	}
+	// 预览页有独立 CSP：放行内联样式、禁脚本、只允许同源 iframe 嵌入。
+	previewCSP := rec.Header().Get("Content-Security-Policy")
+	for _, needle := range []string{"default-src 'none'", "style-src 'unsafe-inline'", "frame-ancestors 'self'"} {
+		if !strings.Contains(previewCSP, needle) {
+			t.Errorf("预览 CSP 缺少 %q：%s", needle, previewCSP)
+		}
+	}
+	if strings.Contains(previewCSP, "script-src") {
+		t.Errorf("格式预览页不应放行脚本：%s", previewCSP)
+	}
+	if xfo := rec.Header().Get("X-Frame-Options"); xfo != "SAMEORIGIN" {
+		t.Errorf("预览页 X-Frame-Options = %q，期望 SAMEORIGIN", xfo)
+	}
+
+	// 样式不合法：仍回 HTML 提示页，预览框里能直接看到中文原因。
+	for _, item := range []struct {
+		style string
+		want  string
+	}{
+		{`{"pageSize":"A0"}`, "纸张只能选择 B5、A4、A3、Letter"},
+		{examStyleJSON(t, func(style *exam.PrintStyle) { style.LineHeight = 9 }), "行间距应在 1–3 之间"},
+		{``, "缺少导出格式样式（style）"},
+	} {
+		rec = h.send(http.MethodGet, "/api/exam/formats/preview?style="+url.QueryEscape(item.style),
+			"", withCookie(adminToken))
+		if rec.Code != 400 ||
+			rec.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
+			!strings.Contains(rec.Body.String(), item.want) ||
+			!strings.Contains(rec.Body.String(), `data-preview-status="error"`) {
+			t.Fatalf("非法样式应回 400 提示页（含 %q）: %d %s", item.want, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 管理员保存自定义格式。
+	rec = h.send(http.MethodPost, "/api/exam/formats",
+		`{"name":"A4 新版","style":`+styleA4+`}`, withCookie(adminToken))
+	if rec.Code != 200 {
+		t.Fatalf("保存格式失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var saved struct {
+		OK      bool            `json:"ok"`
+		Format  formatPayload   `json:"format"`
+		Formats []formatPayload `json:"formats"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if !saved.OK || saved.Format.ID == "" || saved.Format.Builtin || saved.Format.Style.TitleSizePT != 22 {
+		t.Fatalf("保存结果不对: %+v", saved)
+	}
+	if len(saved.Formats) != 2 || saved.Formats[0].ID != exam.BuiltinFormatID || saved.Formats[1].ID != saved.Format.ID {
+		t.Fatalf("保存后列表不对: %+v", saved.Formats)
+	}
+
+	// 导出时带 formatId：打印页使用自定义样式。
+	rec = h.send(http.MethodPost, "/api/exam/export",
+		`{"courseCode":"py","formatId":"`+saved.Format.ID+`"}`, withCookie(demoToken))
+	if rec.Code != 200 {
+		t.Fatalf("按自定义格式导出失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var exported struct {
+		HTML string `json:"html"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &exported); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(exported.HTML, "size: A4;") || !strings.Contains(exported.HTML, "font-size: 22pt") {
+		t.Error("导出的打印 HTML 未应用自定义格式")
+	}
+
+	// 不传 formatId 仍是内置「黄河科技学院」样式。
+	rec = h.send(http.MethodPost, "/api/exam/export", `{"courseCode":"py"}`, withCookie(demoToken))
+	if rec.Code != 200 {
+		t.Fatalf("默认格式导出失败: %d %s", rec.Code, rec.Body.String())
+	}
+	exported.HTML = ""
+	if err := json.Unmarshal(rec.Body.Bytes(), &exported); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(exported.HTML, "@page { size: B5; margin: 25.4mm 25mm 25.4mm 35mm; }") ||
+		strings.Contains(exported.HTML, "size: A4;") {
+		t.Error("默认导出应保持「黄河科技学院」旧样式")
+	}
+
+	assertReply(t, h.send(http.MethodPost, "/api/exam/export",
+		`{"courseCode":"py","formatId":"custom-missing"}`, withCookie(demoToken)),
+		400, `{"error":"未找到试卷导出格式：custom-missing"}`)
+
+	// 同名与内置保护。
+	rec = h.send(http.MethodPost, "/api/exam/formats",
+		`{"name":"A4 新版","style":`+styleA4+`}`, withCookie(adminToken))
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "已存在同名导出格式") {
+		t.Fatalf("同名格式应被拒: %d %s", rec.Code, rec.Body.String())
+	}
+	assertReply(t, h.send(http.MethodPost, "/api/exam/formats",
+		`{"id":"`+exam.BuiltinFormatID+`","name":"改内置","style":`+styleA4+`}`, withCookie(adminToken)),
+		400, `{"error":"内置格式「黄河科技学院」不能修改，请另存为新格式"}`)
+	assertReply(t, h.send(http.MethodPost, "/api/exam/formats/delete",
+		`{"id":"`+exam.BuiltinFormatID+`"}`, withCookie(adminToken)),
+		400, `{"error":"内置格式「黄河科技学院」不能删除"}`)
+
+	// 更新同一条自定义格式：id 不变。
+	rec = h.send(http.MethodPost, "/api/exam/formats",
+		`{"id":"`+saved.Format.ID+`","name":"A4 修订版","style":`+styleA4+`}`, withCookie(adminToken))
+	if rec.Code != 200 {
+		t.Fatalf("更新格式失败: %d %s", rec.Code, rec.Body.String())
+	}
+	saved.Format = formatPayload{}
+	saved.Formats = nil
+	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Format.ID == "" || saved.Format.Name != "A4 修订版" || len(saved.Formats) != 2 {
+		t.Fatalf("更新结果不对: %+v", saved)
+	}
+
+	// 删除自定义格式后导出会拒绝该 formatId。
+	rec = h.send(http.MethodPost, "/api/exam/formats/delete",
+		`{"id":"`+saved.Format.ID+`"}`, withCookie(adminToken))
+	if rec.Code != 200 {
+		t.Fatalf("删除格式失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var afterDelete struct {
+		OK      bool            `json:"ok"`
+		Formats []formatPayload `json:"formats"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &afterDelete); err != nil {
+		t.Fatal(err)
+	}
+	if !afterDelete.OK || len(afterDelete.Formats) != 1 || afterDelete.Formats[0].ID != exam.BuiltinFormatID {
+		t.Fatalf("删除后列表不对: %+v", afterDelete)
+	}
+	assertReply(t, h.send(http.MethodPost, "/api/exam/export",
+		`{"courseCode":"py","formatId":"`+saved.Format.ID+`"}`, withCookie(demoToken)),
+		400, `{"error":"未找到试卷导出格式：`+saved.Format.ID+`"}`)
+}
+
+func TestExamExportPreview(t *testing.T) {
+	h := newHarness(t, closedConfig())
+	h.seedAccounts()
+	adminToken := h.login("admin", "Admin#pw")
+	demoToken := h.login("demo", "Demo#pw")
+
+	// 还没导出过：预览回 404 提示页（仍是 HTML，方便 iframe 直接显示）。
+	rec := h.send(http.MethodGet, "/api/exam/export/preview", "", withCookie(demoToken))
+	if rec.Code != 404 ||
+		!strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") ||
+		!strings.Contains(rec.Body.String(), "还没有生成试卷") {
+		t.Fatalf("未导出时预览应回 404 提示页: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 导出成功后，预览与本次导出的打印 HTML 逐字节相同；放行内联样式与打印按钮脚本。
+	rec = h.send(http.MethodPost, "/api/exam/export", `{"courseCode":"py"}`, withCookie(demoToken))
+	if rec.Code != 200 {
+		t.Fatalf("导出失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var exported struct {
+		HTML string `json:"html"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &exported); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(exported.HTML, `class="toolbar"`) {
+		t.Fatal("导出 HTML 应带打印工具栏")
+	}
+
+	rec = h.send(http.MethodGet, "/api/exam/export/preview", "", withCookie(demoToken))
+	if rec.Code != 200 {
+		t.Fatalf("导出预览失败: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec.Body.String() != exported.HTML {
+		t.Error("预览 HTML 应与本次导出的打印 HTML 完全一致")
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+		t.Fatalf("导出预览 Content-Type = %q", ct)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, needle := range []string{
+		"default-src 'none'", "style-src 'unsafe-inline'", "script-src 'unsafe-inline'",
+		"frame-ancestors 'self'",
+	} {
+		if !strings.Contains(csp, needle) {
+			t.Errorf("导出预览 CSP 缺少 %q：%s", needle, csp)
+		}
+	}
+	if xfo := rec.Header().Get("X-Frame-Options"); xfo != "SAMEORIGIN" {
+		t.Errorf("导出预览 X-Frame-Options = %q，期望 SAMEORIGIN", xfo)
+	}
+
+	// 预览按会话隔离：另一个账号看不到 demo 刚导出的卷子。
+	rec = h.send(http.MethodGet, "/api/exam/export/preview", "", withCookie(adminToken))
+	if rec.Code != 404 {
+		t.Fatalf("其他会话不应看到该预览: %d %s", rec.Code, rec.Body.String())
+	}
 }
 
 // ---- 请求体 ----

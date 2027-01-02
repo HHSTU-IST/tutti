@@ -55,6 +55,12 @@ type Server struct {
 	mu           sync.Mutex
 	staticCache  map[string]*staticEntry
 	openSessions []string
+
+	// previewMu 保护 previewHTML：每个会话最近一次成功导出的打印 HTML。
+	// 导出结果只存在内存里（不落盘），供「预览」以同源独立响应打开——
+	// 前端 blob:/srcdoc 文档会继承主应用 CSP，内联 <style> 会被 style-src 'self' 拦掉。
+	previewMu   sync.Mutex
+	previewHTML map[string]string
 }
 
 // Deps 是一次装配要注入的东西。全给显式依赖，测试里才能把时钟、限流阈值与资产都换成假的。
@@ -106,6 +112,7 @@ func New(deps Deps) *Server {
 
 		startedAt:   now(),
 		staticCache: map[string]*staticEntry{},
+		previewHTML: map[string]string{},
 	}
 }
 

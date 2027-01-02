@@ -21,6 +21,7 @@ import (
 	"github.com/HHSTU-IST/tutti/internal/banks"
 	"github.com/HHSTU-IST/tutti/internal/datadir"
 	"github.com/HHSTU-IST/tutti/internal/examexport"
+	"github.com/HHSTU-IST/tutti/internal/exportformats"
 	"github.com/HHSTU-IST/tutti/internal/httpapi"
 	"github.com/HHSTU-IST/tutti/internal/openwindow"
 	"github.com/HHSTU-IST/tutti/internal/wrongbook"
@@ -195,10 +196,13 @@ func build(cfg httpapi.Config) (*datadir.Store, *auth.Service, *httpapi.Server, 
 	}
 	authSvc := auth.New(store.Dir, bankSvc)
 
+	examService := examexport.New(assets.Bank(), bankSvc)
+	examService.Formats = exportformats.New(store.Dir)
+
 	server := httpapi.New(httpapi.Deps{
 		Banks: bankSvc,
 		Auth:  authSvc,
-		Exam:  examexport.New(assets.Bank(), bankSvc),
+		Exam:  examService,
 		Wrong: wrongbook.New(store.Dir),
 		Data:  store,
 		Cfg:   cfg,

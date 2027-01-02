@@ -25,6 +25,7 @@ import (
 	"github.com/HHSTU-IST/tutti/internal/bank"
 	"github.com/HHSTU-IST/tutti/internal/banks"
 	"github.com/HHSTU-IST/tutti/internal/exam"
+	"github.com/HHSTU-IST/tutti/internal/exportformats"
 	"github.com/HHSTU-IST/tutti/internal/jsjson"
 	"github.com/HHSTU-IST/tutti/internal/jsonorder"
 	"github.com/HHSTU-IST/tutti/internal/jsrand"
@@ -67,6 +68,8 @@ type Service struct {
 	banks *banks.Service
 	// Rand 是抽题与打乱选项的随机数源；契约测试两侧统一钉成 jsrand.ZeroRand。
 	Rand jsrand.Rand
+	// Formats 是自定义导出格式的存储；未装配时只有内置「黄河科技学院」格式可用。
+	Formats *exportformats.Store
 
 	mu         sync.Mutex
 	examif     *exam.Examif
@@ -448,6 +451,24 @@ func (s *Service) BuildExamPaper(input map[string]json.RawMessage) (*Paper, erro
 	spec.AcademicYear = exam.CalculateAcademicYear(spec.YearRaw, spec.TermRaw)
 	spec.Term = exam.CalculateTermLabel(spec.TermRaw)
 
+	format := exam.BuiltinFormat
+	if rawFormatID, present := input["formatId"]; present && !skipField(rawFormatID) {
+		formatID := jsstr.Trim(jsjson.TextNullish(rawFormatID))
+		if formatID != "" && formatID != exam.BuiltinFormatID {
+			if s.Formats == nil {
+				return nil, badRequest("未找到试卷导出格式：%s", formatID)
+			}
+			found, ok, err := s.Formats.Get(formatID)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, badRequest("未找到试卷导出格式：%s", formatID)
+			}
+			format = found
+		}
+	}
+
 	result, err := generator.MakePaper(spec)
 	if err != nil {
 		return nil, err
@@ -462,8 +483,8 @@ func (s *Service) BuildExamPaper(input map[string]json.RawMessage) (*Paper, erro
 		BaseName:       BuildFileBaseName(courseCode, spec.YearRaw, spec.TermRaw, spec.PaperVersion),
 		Markdown:       result.Paper,
 		AnswerMarkdown: result.Answer,
-		HTML: exam.RenderPrintableHTML(result.Paper, result.Answer,
-			spec.CourseName+"（"+spec.PaperVersion+"卷）"),
+		HTML: exam.RenderPrintableHTMLWithFormat(result.Paper, result.Answer,
+			spec.CourseName+"（"+spec.PaperVersion+"卷）", format.Style),
 		Counts:      result.Counts,
 		TotalScore:  totalScore,
 		Warnings:    CollectWarnings(spec.Layout, result.Counts),

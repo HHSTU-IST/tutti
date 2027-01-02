@@ -80,12 +80,22 @@ const state = {
     filter: "all",
     page: 0,
   },
-  // 导出试卷：候选（课程/模板/年级）、最近一次生成的内容、预览用的 blob 地址。
+  // 导出试卷：候选（课程/模板/年级）、最近一次生成的内容，
+  // 以及导出格式（内置「黄河科技学院」+ 自定义）与格式助手的临时状态。
   export: {
     options: null,
     files: null,
     course: "",
-    frameUrl: "",
+    formats: [],
+    formatId: "",
+    fonts: [],
+    pageSizes: [],
+    formatsLoaded: false,
+    assistant: {
+      open: false,
+      id: "",
+      previewTimer: null as any,
+    },
   },
 };
 
@@ -174,7 +184,10 @@ function buildUrl(viewId) {
 
 function show(viewId: string, options: any = {}) {
   // 离开导出页时回收预览的 blob 地址：否则每次来回都留一个没人引用的 URL。
-  if (state.view === "export-view" && viewId !== "export-view") releaseExportFrame();
+  if (state.view === "export-view" && viewId !== "export-view") {
+    releaseExportFrame();
+    if (state.export.assistant.open) closeFormatAssistant();
+  }
 
   state.view = viewId;
   VIEWS.forEach((id) => {
@@ -1339,6 +1352,287 @@ function fillSelect(id, values, selected) {
   });
 }
 
+// ---- 试卷导出格式（预设「黄河科技学院」+ 可视化格式助手） ----
+
+function currentExportFormat() {
+  return (state.export.formats || []).find((item) => item.id === state.export.formatId) || null;
+}
+
+function formatFontLabel(fontId) {
+  const font = (state.export.fonts || []).find((item) => item.id === fontId);
+  return font ? font.name : fontId || "";
+}
+
+function renderExportFormatHint() {
+  const hint = el("export-format-hint");
+  const format = currentExportFormat();
+  if (!format) {
+    hint.textContent = "还没有可用的导出格式，请新建一个格式。";
+    return;
+  }
+  const style = format.style || {};
+  const adminNote = state.user && state.user.isAdmin ? "" : " · 仅管理员可新建或修改导出格式";
+  hint.textContent =
+    `${format.name}（${format.builtin ? "内置格式" : "自定义格式"}）· ${style.pageSize} 纸张 · ` +
+    `正文 ${formatFontLabel(style.bodyFont)} ${style.bodySizePT}pt · 行距 ${style.lineHeight} · ` +
+    `标题 ${style.titleSizePT}pt · 段间距 ${style.paragraphSpacingPX}px${adminNote}`;
+}
+
+function updateFormatActions() {
+  const format = currentExportFormat();
+  const isAdmin = Boolean(state.user && state.user.isAdmin);
+
+  const edit = el("format-edit") as any;
+  edit.hidden = !format || Boolean(format.builtin);
+  edit.disabled = !isAdmin;
+  edit.title = isAdmin ? "" : "只有管理员可以修改导出格式";
+
+  const remove = el("format-delete") as any;
+  remove.hidden = !format || Boolean(format.builtin) || !isAdmin;
+
+  const create = el("format-new") as any;
+  create.disabled = !isAdmin;
+  create.title = isAdmin ? "" : "只有管理员可以新建导出格式";
+
+  (el("export-format") as any).disabled = !(state.export.formats || []).length;
+}
+
+function renderExportFormats() {
+  const select = el("export-format") as any;
+  select.textContent = "";
+
+  const formats = state.export.formats || [];
+  formats.forEach((format) => {
+    const option = document.createElement("option");
+    option.value = format.id;
+    option.textContent = format.builtin ? `${format.name}（内置）` : format.name;
+    select.append(option);
+  });
+
+  if (!formats.some((format) => format.id === state.export.formatId)) {
+    const builtin = formats.find((format) => format.builtin) || formats[0];
+    state.export.formatId = builtin ? builtin.id : "";
+  }
+  select.value = state.export.formatId;
+  renderExportFormatHint();
+  updateFormatActions();
+}
+
+function populateFormatSelect(id, items) {
+  const select = el(id) as any;
+  select.textContent = "";
+  (items || []).forEach((item) => {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.name;
+    select.append(option);
+  });
+}
+
+function populateFormatAssistantOptions() {
+  const fonts = state.export.fonts || [];
+  ["fmt-titleFont", "fmt-sectionFont", "fmt-subsectionFont", "fmt-bodyFont"].forEach((id) => {
+    populateFormatSelect(id, fonts);
+  });
+
+  const pageSelect = el("fmt-pageSize") as any;
+  pageSelect.textContent = "";
+  (state.export.pageSizes || []).forEach((size) => {
+    const option = document.createElement("option");
+    option.value = size;
+    option.textContent = size;
+    pageSelect.append(option);
+  });
+}
+
+async function loadExportFormats(force = false) {
+  if (state.export.formatsLoaded && !force) return;
+  const data = await api("/api/exam/formats");
+  state.export.formats = data.formats || [];
+  state.export.fonts = data.fonts || [];
+  state.export.pageSizes = data.pageSizes || [];
+  state.export.formatsLoaded = true;
+  populateFormatAssistantOptions();
+  renderExportFormats();
+}
+
+function clearExportResult() {
+  if (!state.export.files) return;
+  state.export.files = null;
+  el("export-result").hidden = true;
+  releaseExportFrame();
+}
+
+function readAssistantStyle() {
+  const style: any = {};
+  document.querySelectorAll("#format-controls [data-style]").forEach((node: any) => {
+    const key = node.dataset.style;
+    if (!key) return;
+    if (node.type === "checkbox") style[key] = Boolean(node.checked);
+    else if (node.tagName === "SELECT") style[key] = String(node.value);
+    else style[key] = Number(node.value);
+  });
+  return style;
+}
+
+function fillAssistantControls(name, style) {
+  el("fmt-name").value = name || "";
+  document.querySelectorAll("#format-controls [data-style]").forEach((node: any) => {
+    const key = node.dataset.style;
+    if (!key) return;
+    const value = style ? style[key] : undefined;
+    if (node.type === "checkbox") node.checked = Boolean(value);
+    else node.value = value === undefined || value === null ? "" : String(value);
+  });
+}
+
+function releaseFormatPreview() {
+  const assistant = state.export.assistant;
+  if (assistant.previewTimer) {
+    clearTimeout(assistant.previewTimer);
+    assistant.previewTimer = null;
+  }
+  // 置成 about:blank 才能立刻清掉旧预览页；只 removeAttribute("src") 会留着上一份文档。
+  (el("format-preview-frame") as any).src = "about:blank";
+  el("format-preview-state").textContent = "";
+}
+
+function closeFormatAssistant() {
+  state.export.assistant.open = false;
+  state.export.assistant.id = "";
+  releaseFormatPreview();
+  el("format-assistant").hidden = true;
+  el("format-msg").hidden = true;
+}
+
+function openFormatAssistant(mode) {
+  const format = currentExportFormat();
+  if (!format) return;
+
+  const base = JSON.parse(JSON.stringify(format.style || {}));
+  let id = "";
+  let name = format.name;
+  if (mode === "edit") {
+    if (format.builtin) return;
+    id = format.id;
+  } else {
+    name = `${format.name} 副本`.slice(0, 40);
+  }
+
+  populateFormatAssistantOptions();
+  fillAssistantControls(name, base);
+  state.export.assistant.open = true;
+  state.export.assistant.id = id;
+  el("format-assistant").hidden = false;
+  el("format-assistant-title").textContent =
+    mode === "edit" ? "编辑试卷导出格式" : "新建试卷导出格式";
+  el("format-assistant-note").textContent =
+    "调整页面、标题字体与字号、行间距、段间距等，右侧实时预览；保存后即可在导出试卷时选用。";
+  el("format-msg").hidden = true;
+  updateFormatActions();
+  refreshFormatPreview();
+  const section = el("format-assistant") as any;
+  if (section.scrollIntoView) section.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function scheduleFormatPreview() {
+  const assistant = state.export.assistant;
+  if (!assistant.open) return;
+  if (assistant.previewTimer) clearTimeout(assistant.previewTimer);
+  assistant.previewTimer = setTimeout(() => {
+    assistant.previewTimer = null;
+    refreshFormatPreview();
+  }, 300);
+}
+
+// 预览走同源独立页面（服务端带专属 CSP 放行内联样式）：blob:/srcdoc 文档会继承主应用的
+// style-src 'self'，打印样式表会被拦掉，iframe 里只剩未排版的裸文本。
+function refreshFormatPreview() {
+  const assistant = state.export.assistant;
+  if (!assistant.open) return;
+  el("format-preview-state").textContent = "预览更新中…";
+  const style = encodeURIComponent(JSON.stringify(readAssistantStyle()));
+  (el("format-preview-frame") as any).src = `/api/exam/formats/preview?style=${style}`;
+}
+
+// 预览页加载完读它自己的状态：正常渲染的卷面没有标记，校验失败页带 data-preview-status="error"。
+function onFormatPreviewLoad() {
+  const assistant = state.export.assistant;
+  if (!assistant.open) return;
+  const status = el("format-preview-state");
+  let doc: any = null;
+  try {
+    doc = (el("format-preview-frame") as any).contentDocument;
+  } catch (error) {
+    doc = null;
+  }
+  if (!doc || !doc.documentElement || !doc.body || !doc.body.children.length) return;
+  if (doc.documentElement.dataset.previewStatus === "error") {
+    const detail = doc.getElementById("preview-error");
+    status.textContent = `预览失败：${detail ? detail.textContent : "样式不合法"}`;
+    return;
+  }
+  status.textContent = "已更新";
+}
+
+async function saveFormat() {
+  const message = el("format-msg");
+  message.hidden = true;
+  if (!state.user || !state.user.isAdmin) {
+    flash(message, "只有管理员可以保存导出格式");
+    return;
+  }
+
+  const name = String(el("fmt-name").value || "").trim();
+  if (!name) {
+    flash(message, "请先填写格式名称");
+    (el("fmt-name") as any).focus();
+    return;
+  }
+
+  const body: any = { name, style: readAssistantStyle() };
+  if (state.export.assistant.id) body.id = state.export.assistant.id;
+
+  try {
+    const data = await withBusy(el("format-save"), "保存中…", () =>
+      api("/api/exam/formats", { method: "POST", body }),
+    );
+    state.export.formats = data.formats || [];
+    state.export.formatsLoaded = true;
+    state.export.formatId = data.format.id;
+    state.export.assistant.id = data.format.id;
+    renderExportFormats();
+    el("format-assistant-title").textContent = "编辑试卷导出格式";
+    clearExportResult();
+    flash(message, `已保存「${data.format.name}」，并切换为当前导出格式。`, "ok");
+  } catch (error) {
+    flash(message, error.message);
+    message.focus();
+  }
+}
+
+async function deleteFormat() {
+  const format = currentExportFormat();
+  if (!format || format.builtin) return;
+  if (!confirm(`确定删除导出格式「${format.name}」吗？`)) return;
+
+  const message = el("export-msg");
+  try {
+    const data = await api("/api/exam/formats/delete", {
+      method: "POST",
+      body: { id: format.id },
+    });
+    state.export.formats = data.formats || [];
+    renderExportFormats();
+    if (state.export.assistant.open) closeFormatAssistant();
+    clearExportResult();
+    flash(message, `已删除导出格式「${format.name}」。`, "ok");
+  } catch (error) {
+    flash(message, error.message);
+    message.focus();
+  }
+}
+
 // 单选框由候选生成：题库开通情况是每个账号不同的，写死在 HTML 里迟早和权限打架。
 function renderExportCourses(preferred = "") {
   const box = el("export-courses");
@@ -1459,10 +1753,6 @@ function renderExportResult(data) {
 
 function releaseExportFrame() {
   const frame = el("export-frame");
-  if (state.export.frameUrl) {
-    URL.revokeObjectURL(state.export.frameUrl);
-    state.export.frameUrl = "";
-  }
   frame.removeAttribute("src");
   frame.hidden = true;
   el("export-preview").textContent = "预览";
@@ -1503,10 +1793,8 @@ function toggleExportPreview() {
     return;
   }
 
-  state.export.frameUrl = URL.createObjectURL(
-    new Blob([data.html], { type: "text/html;charset=utf-8" }),
-  );
-  frame.src = state.export.frameUrl;
+  // 同一份 HTML 在服务端按会话暂存，这里以同源独立响应打开（理由同格式预览的 refreshFormatPreview）。
+  frame.src = "/api/exam/export/preview";
   frame.hidden = false;
   el("export-preview").textContent = "收起预览";
 }
@@ -1535,6 +1823,7 @@ async function submitExport() {
           yearRaw: el("export-year").value,
           termRaw: el("export-term").value,
           version: el("export-version").value,
+          formatId: state.export.formatId,
         },
       }),
     );
@@ -1553,10 +1842,10 @@ async function openExport(options = {}) {
   const message = el("export-msg");
 
   try {
-    await loadExportOptions();
+    await Promise.all([loadExportOptions(), loadExportFormats()]);
     message.hidden = true;
   } catch (error) {
-    flash(message, `读取试卷模板失败：${error.message}`);
+    flash(message, `读取试卷模板或导出格式失败：${error.message}`);
   }
 
   show("export-view", options);
@@ -1785,6 +2074,35 @@ el("wrong-clear").addEventListener("click", clearWrongBook);
 
 el("export-btn").addEventListener("click", submitExport);
 el("export-template").addEventListener("change", fillExportFields);
+el("export-format").addEventListener("change", () => {
+  state.export.formatId = el("export-format").value;
+  renderExportFormatHint();
+  updateFormatActions();
+  clearExportResult();
+  if (state.export.assistant.open) closeFormatAssistant();
+});
+el("format-new").addEventListener("click", () => openFormatAssistant("new"));
+el("format-edit").addEventListener("click", () => openFormatAssistant("edit"));
+el("format-delete").addEventListener("click", deleteFormat);
+el("format-close").addEventListener("click", closeFormatAssistant);
+el("format-cancel").addEventListener("click", closeFormatAssistant);
+el("format-save").addEventListener("click", saveFormat);
+el("format-preview-refresh").addEventListener("click", () => {
+  const assistant = state.export.assistant;
+  if (assistant.previewTimer) {
+    clearTimeout(assistant.previewTimer);
+    assistant.previewTimer = null;
+  }
+  refreshFormatPreview();
+});
+const formatControls = el("format-controls");
+const onFormatControlChange = (event) => {
+  const target = event.target as any;
+  if (target && target.dataset && target.dataset.style) scheduleFormatPreview();
+};
+formatControls.addEventListener("input", onFormatControlChange);
+formatControls.addEventListener("change", onFormatControlChange);
+(el("format-preview-frame") as any).addEventListener("load", onFormatPreviewLoad);
 ["export-grade", "export-year", "export-term", "export-version"].forEach((id) => {
   el(id).addEventListener("change", syncUrl);
 });

@@ -72,6 +72,21 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request, pathname stri
 	case pathname == "/api/exam/export" && r.Method == http.MethodPost:
 		s.writeRoute(w, s.handleExamExport(session, body))
 		return
+	case pathname == "/api/exam/export/preview" && r.Method == http.MethodGet:
+		s.handleExamExportPreview(w, session)
+		return
+	case pathname == "/api/exam/formats" && r.Method == http.MethodGet:
+		s.writeRoute(w, s.handleExamFormats())
+		return
+	case pathname == "/api/exam/formats" && r.Method == http.MethodPost:
+		s.writeRoute(w, s.handleExamFormatSave(session, body))
+		return
+	case pathname == "/api/exam/formats/delete" && r.Method == http.MethodPost:
+		s.writeRoute(w, s.handleExamFormatDelete(session, body))
+		return
+	case pathname == "/api/exam/formats/preview" && r.Method == http.MethodGet:
+		s.handleExamFormatPreview(w, r)
+		return
 	}
 
 	if match := courseTopicsPattern.FindStringSubmatch(pathname); match != nil {
@@ -676,6 +691,8 @@ func (s *Server) handleExamExport(session *auth.Session, body *requestBody) rout
 		s.errorf("出卷失败：%v", err)
 		return reject(http.StatusInternalServerError, "服务端出卷失败，原因已写入服务日志。")
 	}
+	// 记下这份打印 HTML，供「预览」在同源 iframe 里打开；只留当前会话最近一份，不落盘。
+	s.rememberPreviewHTML(session.Token, paper.HTML)
 	return reply(jsjson.NewObj().SetBool("ok", true).Merge(paper.Node()))
 }
 
